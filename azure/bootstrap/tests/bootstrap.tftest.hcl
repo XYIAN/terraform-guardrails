@@ -44,9 +44,15 @@ run "gives_the_apply_identity_no_way_to_delete" {
       for action in setunion(
         one(azurerm_role_definition.deployer.permissions).actions,
         one(azurerm_role_definition.deployer.permissions).data_actions,
+        one(azurerm_role_definition.state_writer.permissions).data_actions,
       ) : !strcontains(lower(action), "delete") && !strcontains(lower(action), "purge") && !endswith(action, "/*")
     ])
-    error_message = "The role must name its actions, and none may delete."
+    error_message = "The roles must name their actions, and none may delete."
+  }
+
+  assert {
+    condition     = alltrue([for assignment in values(azurerm_role_assignment.state) : assignment.role_definition_name == azurerm_role_definition.state_writer.name])
+    error_message = "The state must be written with the role that cannot delete."
   }
 }
 
@@ -69,7 +75,7 @@ run "protects_the_state" {
 
   assert {
     condition     = azurerm_management_lock.state.lock_level == "CanNotDelete"
-    error_message = "Nobody may delete the state by accident."
+    error_message = "Nobody may delete the storage account of the state by accident."
   }
 
   assert {

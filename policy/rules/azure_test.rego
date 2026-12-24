@@ -3,6 +3,8 @@ package terraform_test
 import data.terraform
 
 private_account := {
+	"blob_properties": [{"versioning_enabled": true, "delete_retention_policy": [{"days": 7}]}],
+	"public_network_access": "Disabled",
 	"allow_nested_items_to_be_public": false,
 	"https_traffic_only_enabled": true,
 	"min_tls_version": "TLS1_2",
@@ -19,11 +21,22 @@ test_refuses_a_weaker_storage_account if {
 		{"https_traffic_only_enabled": false},
 		{"min_tls_version": "TLS1_0"},
 		{"shared_access_key_enabled": true},
+		{"public_network_access": "Enabled"},
+		{"blob_properties": []},
+		{"blob_properties": [{"versioning_enabled": false, "delete_retention_policy": [{"days": 7}]}]},
+		{"blob_properties": [{"versioning_enabled": true, "delete_retention_policy": []}]},
+		{"blob_properties": [{"versioning_enabled": true, "delete_retention_policy": [{"days": 1}]}]},
 	] {
 		account := resource("azurerm_storage_account", {"after": object.union(private_account, weakness)})
 		count(terraform.deny) == 1 with input as plan([account])
 	}
-	count(terraform.deny) == 4 with input as plan([resource("azurerm_storage_account", {})])
+	count(terraform.deny) == 6 with input as plan([resource("azurerm_storage_account", {})])
+}
+
+test_allows_only_the_state_to_be_reached_from_the_internet if {
+	open := {"after": object.union(private_account, {"public_network_access": "Enabled"})}
+	state := object.union(resource("azurerm_storage_account", open), {"address": "module.state_storage.azurerm_storage_account.this"})
+	count(terraform.deny) == 0 with input as plan([state])
 }
 
 test_refuses_a_key_vault_that_can_lose_keys if {
@@ -49,7 +62,13 @@ test_refuses_roles_that_allow_too_much if {
 	count(terraform.deny) == 0 with input as plan([resource("azurerm_role_definition", {"after": {"permissions": [narrow]}})])
 }
 
-assignment(after) := resource("azurerm_role_assignment", {"after": after})
+group := "/subscriptions/s/resourceGroups/g"
+
+assignment(after) := resource("azurerm_role_assignment", {"after": object.union({"scope": group}, after)})
+
+limit := `((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'}))
+	OR (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {ba92f5b4-2d11-453d-a403-e96b0029c9fe, e147488a-f6f5-4113-8e2d-b22465e65bf6}
+	AND @Request[Microsoft.Authorization/roleAssignments:PrincipalType] ForAnyOfAnyValues:StringEqualsIgnoreCase {'ServicePrincipal'}))`
 
 test_allows_only_the_built_in_roles_that_were_read if {
 	every role in ["Reader", "Storage Blob Data Contributor", "Key Vault Crypto Service Encryption User"] {
@@ -64,7 +83,35 @@ test_refuses_a_custom_role_without_a_condition if {
 	id := "/subscriptions/s/providers/Microsoft.Authorization/roleDefinitions/r"
 	count(terraform.deny) == 1 with input as plan([assignment({"role_definition_id": id, "role_definition_name": null})])
 	count(terraform.deny) == 1 with input as plan([assignment({"role_definition_id": id, "condition": null})])
-	count(terraform.deny) == 0 with input as plan([assignment({"role_definition_id": id, "condition": "x roleAssignments:RoleDefinitionId] x"})])
+	count(terraform.deny) == 0 with input as plan([assignment({"role_definition_id": id, "condition": limit})])
+}
+
+test_refuses_a_condition_that_only_looks_like_a_limit if {
+	every condition in [
+		"x roleAssignments:RoleDefinitionId] x",
+		sprintf("%s OR true", [limit]),
+		replace(limit, "GuidEquals", "GuidNotEquals"),
+	] {
+		count(terraform.deny) == 1 with input as plan([assignment({"role_definition_id": "r", "condition": condition})])
+	}
+}
+
+test_refuses_the_widest_roles_even_with_the_limit if {
+	owner := "/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635"
+	every role in [{"role_definition_name": "Owner"}, {"role_definition_name": "Contributor"}, {"role_definition_id": owner}] {
+		count(terraform.deny) == 1 with input as plan([assignment(object.union(role, {"condition": limit}))])
+	}
+}
+
+test_refuses_a_role_for_more_than_one_resource_group if {
+	every scope in ["/subscriptions/s", "/providers/Microsoft.Management/managementGroups/g"] {
+		count(terraform.deny) == 1 with input as plan([assignment({"role_definition_name": "Reader", "scope": scope})])
+	}
+}
+
+test_reports_a_role_definition_that_is_not_known_yet if {
+	role := resource("azurerm_role_definition", {"after": {"permissions": [{}]}, "after_unknown": {"permissions": [{"actions": true}]}})
+	count(terraform.unchecked) == 1 with input as plan([role])
 }
 
 test_refuses_wider_trust_from_azure_in_github if {
@@ -85,7 +132,7 @@ test_refuses_wider_trust_from_azure_in_github if {
 }
 
 test_reports_a_role_that_is_not_known_yet if {
-	unknown := resource("azurerm_role_assignment", {"after": {"condition": "roleAssignments:RoleDefinitionId]"}, "after_unknown": {"role_definition_id": true}})
+	unknown := resource("azurerm_role_assignment", {"after": {"condition": limit, "scope": group}, "after_unknown": {"role_definition_id": true}})
 	count(terraform.unchecked) == 1 with input as plan([unknown])
 	count(terraform.deny) == 0 with input as plan([unknown])
 }

@@ -91,7 +91,18 @@ run "keeps_each_role_inside_its_own_environment" {
       for environment, role in module.apply_role : [
         for statement in jsondecode(role.policy).Statement :
         try(statement.Condition.StringEqualsIfExists["aws:ResourceTag/Environment"], "") == environment
-        if length(setintersection(flatten([statement.Action]), ["cloudfront:TagResource", "cloudfront:UpdateDistribution"])) > 0
+        if length(setintersection(flatten([statement.Action]), ["cloudfront:TagResource"])) > 0
+      ]
+    ]))
+    error_message = "A role may not take over a distribution of another environment."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for environment, role in module.apply_role : [
+        for statement in jsondecode(role.policy).Statement :
+        try(statement.Condition.StringEquals["aws:ResourceTag/Environment"], "") == environment
+        if contains(flatten([statement.Action]), "cloudfront:UpdateDistribution")
       ]
     ]))
     error_message = "A role may only change distributions that carry the tag of its environment."

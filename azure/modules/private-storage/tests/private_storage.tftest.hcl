@@ -67,6 +67,11 @@ run "can_restore_what_was_deleted" {
     condition     = one(one(azurerm_storage_account.this.blob_properties).delete_retention_policy).days == 30
     error_message = "Deleted files must be kept."
   }
+
+  assert {
+    condition     = one(one(one(azurerm_storage_management_policy.this.rule).actions).version).delete_after_days_since_creation == 30
+    error_message = "Old versions must not be kept for ever."
+  }
 }
 
 run "refuses_bad_input" {
