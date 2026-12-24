@@ -5,6 +5,8 @@
 *.tfvars
 *.tfbackend
 build/
+modules/**/.terraform.lock.hcl
+policy/**/.terraform.lock.hcl
 __pycache__/
 .env
 .DS_Store
