@@ -71,10 +71,13 @@ class FindBranchGapsTest(unittest.TestCase):
 class CommandLineTest(unittest.TestCase):
     """The apply workflow only sees the exit code."""
 
-    def exit_code(self, *answers: dict) -> int:
+    def run_check(self, *answers) -> subprocess.CompletedProcess:
         command = [sys.executable, "-B", "-m", "guardrails.human_approval"]
         stdin = "\n".join(map(json.dumps, answers))
-        return subprocess.run(command, input=stdin, text=True, capture_output=True).returncode
+        return subprocess.run(command, input=stdin, text=True, capture_output=True)
+
+    def exit_code(self, *answers) -> int:
+        return self.run_check(*answers).returncode
 
     def test_succeeds_only_when_both_environments_are_protected(self):
         self.assertEqual(self.exit_code(PROTECTED, ONLY_MAIN, ONLY_MAIN), 0)
@@ -85,3 +88,10 @@ class CommandLineTest(unittest.TestCase):
     def test_fails_when_github_gave_no_answer(self):
         self.assertNotEqual(self.exit_code(), 0)
         self.assertNotEqual(self.exit_code(PROTECTED, ONLY_MAIN), 0)
+
+    def test_tells_a_person_that_an_environment_is_missing(self):
+        result = self.run_check(None, None, None)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stderr.count("It does not exist, or cannot be read."), 2)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(self.exit_code(PROTECTED, ONLY_MAIN, None), 1)
