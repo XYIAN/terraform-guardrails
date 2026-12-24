@@ -21,32 +21,37 @@ can_get_cloud_credentials(permissions) if permissions == "write-all"
 
 can_get_cloud_credentials(permissions) if permissions["id-token"] == "write"
 
-deny contains sprintf("%s: a job that changes infrastructure needs an environment.", [name]) if {
+approved_environment := "${{ inputs.cloud }}-${{ inputs.environment }}"
+
+deny contains sprintf("%s: a job that changes infrastructure must wait for the approval of its environment.", [name]) if {
 	some name in jobs_that_change_infrastructure
-	not input.jobs[name].environment
+	object.get(input.jobs[name], "environment", "") != approved_environment
 }
 
-deny contains sprintf("%s: a job that changes infrastructure needs the job that made the plan.", [name]) if {
+deny contains sprintf("%s: a job that changes infrastructure needs the job that checks the approval.", [name]) if {
 	some name in jobs_that_change_infrastructure
-	not input.jobs[name].needs
+	not follows_the_approval_check(input.jobs[name])
 }
 
-deny contains sprintf("%s: '%s' does not apply a saved plan.", [name, command]) if {
-	some name, commands in changing_commands
-	some command in commands
-	not regex.match(`^terraform\s+(-\S+\s+)*apply\s+(-\S+\s+)*[^-\s]\S*\.tfplan$`, command)
+follows_the_approval_check(job) if {
+	some step in input.jobs[job.needs].steps
+	startswith(step.run, "scripts/check-approval.sh ")
+}
+
+deny contains sprintf("%s: infrastructure only changes by applying the saved plan.", [name]) if {
+	some name in jobs_that_change_infrastructure
+	some script in changing_scripts(input.jobs[name])
+	not regex.match(`^terraform (-chdir=\S+ )?apply -input=false change\.tfplan\s*$`, script)
 }
 
 jobs_that_change_infrastructure contains name if {
-	some name, commands in changing_commands
-	count(commands) > 0
+	some name, job in input.jobs
+	count(changing_scripts(job)) > 0
 }
 
-changing_commands[name] := {trim_space(command) |
-	some step in input.jobs[name].steps
-	some command in regex.find_n(`terraform\s+(-\S+\s+)*(apply|destroy)\b[^\n;&|]*`, step.run, -1)
-} if {
-	some name, _ in input.jobs
+changing_scripts(job) := {step.run |
+	some step in job.steps
+	regex.match(`(?s)\b(terraform|tofu|terragrunt)\b.*\b(apply|destroy|import|state|taint|untaint|force-unlock)\b`, step.run)
 }
 
 deny contains sprintf("%s: use a role for one run, not a long-lived key.", [key]) if {

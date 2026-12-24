@@ -1,5 +1,6 @@
 locals {
   token_issuer = "token.actions.githubusercontent.com"
+  subject      = "repo:${var.github_repository}:environment:${var.github_environment}"
 }
 
 resource "aws_iam_role" "this" {
@@ -16,7 +17,7 @@ resource "aws_iam_role" "this" {
       Condition = {
         StringEquals = {
           "${local.token_issuer}:aud" = "sts.amazonaws.com"
-          "${local.token_issuer}:sub" = "repo:${var.github_repository}:environment:${var.github_environment}"
+          "${local.token_issuer}:sub" = local.subject
         }
       }
     }]

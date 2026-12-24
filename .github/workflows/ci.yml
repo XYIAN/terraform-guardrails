@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   check:
-    name: Check without an AWS account
+    name: Check without a cloud account
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -24,10 +24,10 @@ jobs:
       - name: Show the mock plans
         if: ${{ !cancelled() }}
         run: |
-          for environment in dev prod; do
-            echo "### Mock plan for a new $environment"
+          for stack in aws/environments/*; do
+            echo "### Mock plan for a new $stack"
             jq -rs '[.[].resource_changes[] | "- `\(.address)`: \(.change.actions | join(", "))"] | unique[]' \
-              build/plans/environments/$environment/*.json
+              "build/plans/$stack"/*.json
           done >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}

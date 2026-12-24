@@ -9,6 +9,6 @@
 /mise.toml     @XYIAN
 /.trivyignore.yaml @XYIAN
 
-# What decides who can do what in AWS
-/bootstrap/    @XYIAN
-/modules/github-oidc-role/ @XYIAN
+# What decides who can do what in a cloud
+/aws/bootstrap/    @XYIAN
+/aws/modules/github-oidc-role/ @XYIAN

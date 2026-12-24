@@ -14,12 +14,12 @@ TF_IN_AUTOMATION = "true"
 NO_COLOR = "1"
 
 [tasks.check]
-description = "Run every check that needs no AWS account"
+description = "Run every check that needs no cloud account"
 depends = ["format", "guardrails", "test", "policy", "lint", "scan"]
 
 [tasks.format]
 description = "Check the layout of all Terraform files"
-run = "terraform fmt -check -diff -recursive"
+run = "mkdir -p build/plugin-cache && terraform fmt -check -diff -recursive"
 
 [tasks.guardrails]
 description = "Test the rules for AI agents"

@@ -1,6 +1,6 @@
 locals {
-  deploy_boundary_name = "${local.project}-deploy-boundary"
-  deploy_boundary_arn  = "arn:aws:iam::${local.account_id}:policy/${local.deploy_boundary_name}"
+  deploy_boundary_names = { for environment in local.environments : environment => "${local.project}-${environment}-deploy-boundary" }
+  deploy_boundary_arns  = { for environment, name in local.deploy_boundary_names : environment => "arn:aws:iam::${local.account_id}:policy/${name}" }
 
   site_bucket_arns  = { for environment in local.environments : environment => "arn:aws:s3:::${local.project}-${environment}-site-${local.account_id}" }
   deploy_role_arns  = { for environment in local.environments : environment => "arn:aws:iam::${local.account_id}:role/${local.project}-${environment}-deploy" }
@@ -25,10 +25,11 @@ locals {
         resources = ["*"]
       },
       {
-        sid        = "ListOwnState"
-        actions    = ["s3:ListBucket"]
-        resources  = [module.state_bucket.arn]
-        conditions = { StringLike = { "s3:prefix" = "${environment}/*" } }
+        # Without this, S3 answers 403 instead of 404 while there is no state yet. It shows file
+        # names only.
+        sid       = "ListState"
+        actions   = ["s3:ListBucket"]
+        resources = [module.state_bucket.arn]
       },
     ]
   }
@@ -71,21 +72,28 @@ locals {
         resources = [local.site_bucket_arns[environment]]
       },
       {
-        sid = "ChangeDistribution"
-        actions = [
-          "cloudfront:CreateDistribution",
-          "cloudfront:CreateOriginAccessControl",
-          "cloudfront:TagResource",
-          "cloudfront:UpdateDistribution",
-          "cloudfront:UpdateOriginAccessControl",
-        ]
-        resources = [local.distribution_arns, "arn:aws:cloudfront::${local.account_id}:origin-access-control/*"]
+        # AWS cannot limit these two to a name.
+        sid       = "CreateDistribution"
+        actions   = ["cloudfront:CreateDistribution", "cloudfront:CreateOriginAccessControl"]
+        resources = ["*"]
+      },
+      {
+        # A new distribution has no tag yet, so a missing tag passes and a wrong one does not.
+        sid       = "ChangeOwnDistribution"
+        actions   = ["cloudfront:TagResource", "cloudfront:UpdateDistribution"]
+        resources = [local.distribution_arns]
+        conditions = {
+          StringEqualsIfExists = {
+            "aws:RequestTag/Environment"  = environment
+            "aws:ResourceTag/Environment" = environment
+          }
+        }
       },
       {
         sid        = "CreateBoundedDeployRole"
         actions    = ["iam:CreateRole", "iam:PutRolePolicy"]
         resources  = [local.deploy_role_arns[environment]]
-        conditions = { StringEquals = { "iam:PermissionsBoundary" = local.deploy_boundary_arn } }
+        conditions = { StringEquals = { "iam:PermissionsBoundary" = local.deploy_boundary_arns[environment] } }
       },
       {
         sid       = "ChangeDeployRole"
@@ -97,8 +105,10 @@ locals {
 }
 
 resource "aws_iam_policy" "deploy_boundary" {
-  name        = local.deploy_boundary_name
-  description = "The most that a role made by the apply roles can ever do"
+  for_each = local.environments
+
+  name        = local.deploy_boundary_names[each.key]
+  description = "The most that a role made for ${each.key} can ever do"
 
   policy = jsonencode({
     Version = "2012-10-17"
@@ -107,13 +117,14 @@ resource "aws_iam_policy" "deploy_boundary" {
         Sid      = "ChangePages"
         Effect   = "Allow"
         Action   = ["s3:ListBucket", "s3:PutObject", "s3:DeleteObject"]
-        Resource = flatten([for arn in values(local.site_bucket_arns) : [arn, "${arn}/*"]])
+        Resource = [local.site_bucket_arns[each.key], "${local.site_bucket_arns[each.key]}/*"]
       },
       {
         Sid      = "ClearCache"
         Effect   = "Allow"
         Action   = ["cloudfront:CreateInvalidation"]
         Resource = [local.distribution_arns]
+        Condition = { StringEquals = { "aws:ResourceTag/Environment" = each.key } }
       },
     ]
   })

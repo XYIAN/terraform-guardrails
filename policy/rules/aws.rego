@@ -1,17 +1,5 @@
-# Rules for a Terraform plan. `deny` stops a change. `unchecked` lists what a person must read,
-# because its value is only known after the change.
+# Rules for AWS.
 package terraform
-
-changes := input.resource_changes
-
-# Deleting these loses data, or locks everybody out.
-irreplaceable := {"aws_s3_bucket", "aws_kms_key", "aws_iam_openid_connect_provider"}
-
-deny contains sprintf("%s: this resource must not be deleted or replaced.", [change.address]) if {
-	some change in changes
-	change.type in irreplaceable
-	"delete" in change.change.actions
-}
 
 deny contains sprintf("%s: the bucket needs a public access block with all four settings on.", [bucket.address]) if {
 	some bucket in changes
@@ -42,7 +30,7 @@ allows_every_action(statement) if "NotAction" in object.keys(statement)
 
 allows_every_action(statement) if {
 	some action in as_list(statement.Action)
-	regex.match(`^(\*|[a-z0-9-]+:\*)$`, action)
+	regex.match(`^([^:]*|[^:]*[*?][^:]*:.*|[^:]*:[*?]*)$`, action)
 }
 
 deny contains sprintf("%s: a policy must not allow everyone.", [policy.address]) if {
@@ -53,18 +41,44 @@ deny contains sprintf("%s: a policy must not allow everyone.", [policy.address])
 
 allows_everyone(statement) if statement.Principal == "*"
 
+allows_everyone(statement) if statement.NotPrincipal
+
 allows_everyone(statement) if "*" in as_list(statement.Principal.AWS)
 
 deny contains sprintf("%s: GitHub must be trusted for one environment only, with StringEquals.", [policy.address]) if {
 	some policy in policies
 	some statement in policy.allowed
-	"sts:AssumeRoleWithWebIdentity" in as_list(statement.Action)
+	statement.Principal.Federated
 	not trusts_one_environment(statement)
 }
 
 trusts_one_environment(statement) if {
+	statement.Condition.StringEquals["token.actions.githubusercontent.com:aud"] == "sts.amazonaws.com"
 	subject := statement.Condition.StringEquals["token.actions.githubusercontent.com:sub"]
 	regex.match(`^repo:[^:*]+:environment:[A-Za-z0-9-]+$`, subject)
+}
+
+# These give rights in a form that the rules above cannot read.
+unreadable_types := {
+	"aws_iam_access_key",
+	"aws_iam_group_policy_attachment",
+	"aws_iam_policy_attachment",
+	"aws_iam_role_policy_attachment",
+	"aws_iam_role_policy_attachments_exclusive",
+	"aws_iam_user",
+	"aws_iam_user_policy_attachment",
+}
+
+deny contains sprintf("%s: write the rights out in a policy of a role.", [change.address]) if {
+	some change in changes
+	change.type in unreadable_types
+}
+
+deny contains sprintf("%s: write the rights out in a policy of a role.", [change.address]) if {
+	some change in changes
+	change.type == "aws_iam_role"
+	some attribute in ["managed_policy_arns", "inline_policy"]
+	count(change.change.after[attribute]) > 0
 }
 
 unchecked contains sprintf("%s: %s is not known yet.", [change.address, attribute]) if {
@@ -81,7 +95,3 @@ policies contains {"address": change.address, "allowed": allowed} if {
 	document := json.unmarshal(change.change.after[attribute])
 	allowed := [statement | some statement in as_list(document.Statement); statement.Effect == "Allow"]
 }
-
-as_list(value) := value if is_array(value)
-
-as_list(value) := [value] if not is_array(value)

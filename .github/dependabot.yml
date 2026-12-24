@@ -1,7 +1,7 @@
 version: 2
 updates:
   - package-ecosystem: terraform
-    directories: [/bootstrap, /environments/dev, /environments/prod]
+    directories: [/aws/bootstrap, /aws/environments/dev, /aws/environments/prod]
     schedule:
       interval: monthly
     groups:

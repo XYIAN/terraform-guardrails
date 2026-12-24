@@ -6,6 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 plans=build/plans
 rm -rf "$plans"
+mkdir -p "${TF_PLUGIN_CACHE_DIR:-build/plugin-cache}"
 
 save_plans() {
   terraform -chdir="$1" init -backend=false -input=false >/dev/null
@@ -28,7 +29,7 @@ check() {
 
 opa test policy/rules
 
-for workflow in .github/workflows/*.yml; do
+for workflow in .github/workflows/*; do
   check "$workflow" data.workflows.deny
 done
 

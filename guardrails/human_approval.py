@@ -20,13 +20,29 @@ def find_gaps(environment: dict) -> list[str]:
         gaps.append("People can approve their own run.")
     if environment.get("can_admins_bypass", True):
         gaps.append("Administrators can skip the approval.")
-    if not environment.get("deployment_branch_policy"):
-        gaps.append("It accepts runs from any branch.")
     return gaps
 
 
+def find_branch_gaps(answer: dict) -> list[str]:
+    """Reads the answer of GET .../environments/{name}/deployment-branch-policies."""
+    allowed = [(policy["type"], policy["name"]) for policy in answer.get("branch_policies", [])]
+    if allowed != [("branch", "main")]:
+        return ["It accepts runs from other branches than main."]
+    return []
+
+
+def main() -> int:
+    """Reads three answers: the apply environment, its branches, the branches of the plan one."""
+    environment, apply_branches, plan_branches = map(json.loads, sys.stdin)
+    gaps = {
+        "apply": find_gaps(environment) + find_branch_gaps(apply_branches),
+        "plan": find_branch_gaps(plan_branches),
+    }
+    for name, found in gaps.items():
+        for gap in found:
+            print(f"The environment for the {name} job is not protected. {gap}", file=sys.stderr)
+    return 1 if any(gaps.values()) else 0
+
+
 if __name__ == "__main__":
-    found = find_gaps(json.load(sys.stdin))
-    for gap in found:
-        print(f"This environment is not protected. {gap}", file=sys.stderr)
-    sys.exit(1 if found else 0)
+    sys.exit(main())

@@ -53,6 +53,6 @@ module "deploy_role" {
   oidc_provider_arn        = "arn:aws:iam::${local.account_id}:oidc-provider/token.actions.githubusercontent.com"
   github_repository        = var.site_repository
   github_environment       = local.environment
-  permissions_boundary_arn = "arn:aws:iam::${local.account_id}:policy/${local.project}-deploy-boundary"
+  permissions_boundary_arn = "arn:aws:iam::${local.account_id}:policy/${local.prefix}-deploy-boundary"
   policy_statements        = local.deploy_statements
 }

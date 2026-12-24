@@ -53,7 +53,7 @@ module "plan_role" {
   name               = "${local.project}-${each.key}-plan"
   oidc_provider_arn  = aws_iam_openid_connect_provider.github.arn
   github_repository  = var.github_repository
-  github_environment = "${each.key}-plan"
+  github_environment = "aws-${each.key}-plan"
   policy_statements  = local.plan_statements[each.key]
 }
 
@@ -64,6 +64,6 @@ module "apply_role" {
   name               = "${local.project}-${each.key}-apply"
   oidc_provider_arn  = aws_iam_openid_connect_provider.github.arn
   github_repository  = var.github_repository
-  github_environment = each.key
+  github_environment = "aws-${each.key}"
   policy_statements  = local.apply_statements[each.key]
 }
