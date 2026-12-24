@@ -71,6 +71,8 @@ class DisguisedCommandTest(unittest.TestCase):
     def test_refuses_the_other_tools_however_they_are_written(self):
         for command in [
             "bash -c 'aws s3 ls'",
+            "bash -c 'az login'",
+            "docker run mcr.microsoft.com/azure-cli az group list",
             "/usr/local/bin/aws s3 ls",
             "gh -R XYIAN/terraform-aws-guardrails workflow run apply.yml",
             "gh workflow enable apply.yml",
@@ -80,6 +82,7 @@ class DisguisedCommandTest(unittest.TestCase):
 
     def test_refuses_a_command_it_cannot_parse_when_it_names_a_guarded_tool(self):
         self.assertIsNotNone(find_violation("terraform apply 'unclosed", PROJECT))
+        self.assertIsNotNone(find_violation("az group delete 'unclosed", PROJECT))
         self.assertIsNone(find_violation("echo 'unclosed", PROJECT))
 
 
@@ -103,33 +106,50 @@ class OrdinaryCommandTest(unittest.TestCase):
 
 
 class UnmockedTestFileTest(unittest.TestCase):
-    """`terraform test` creates real infrastructure when a test file has no mock provider."""
+    """`terraform test` creates real infrastructure when a test file does not mock the provider."""
 
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.project = Path(directory.name)
+        self.write("stack/main.tf", 'resource "aws_s3_bucket" "this" {}\n')
 
-    def write_test_file(self, content: str) -> None:
-        (self.project / "tests").mkdir(exist_ok=True)
-        (self.project / "tests" / "example.tftest.hcl").write_text(content)
+    def write(self, path: str, content: str) -> None:
+        file = self.project / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(content)
 
-    def test_allows_test_files_that_mock_aws(self):
-        self.write_test_file('mock_provider "aws" {}\nrun "plan" {}\n')
-        self.assertIsNone(find_violation("terraform test", self.project))
+    def violation(self, test_file: str) -> str | None:
+        self.write("stack/tests/example.tftest.hcl", test_file)
+        return find_violation("terraform test", self.project)
+
+    def test_allows_test_files_that_mock_the_provider(self):
+        self.assertIsNone(self.violation('mock_provider "aws" {}\nrun "plan" {}\n'))
 
     def test_refuses_a_test_file_without_a_mock(self):
-        self.write_test_file('run "plan" {}\n')
-        violation = find_violation("terraform test", self.project)
-        self.assertIn("example.tftest.hcl", violation or "")
+        self.assertIn("example.tftest.hcl", self.violation('run "plan" {}\n') or "")
 
     def test_refuses_a_mock_that_is_commented_out(self):
-        self.write_test_file('# mock_provider "aws" {}\nrun "plan" {}\n')
-        self.assertIsNotNone(find_violation("terraform test", self.project))
+        self.assertIsNotNone(self.violation('# mock_provider "aws" {}\nrun "plan" {}\n'))
 
     def test_refuses_a_real_provider_next_to_the_mock(self):
-        self.write_test_file('mock_provider "aws" {}\nprovider "aws" {\n  alias = "real"\n}\n')
-        self.assertIsNotNone(find_violation("terraform test", self.project))
+        real = 'provider "aws" {\n  alias = "real"\n}\n'
+        self.assertIsNotNone(self.violation(f'mock_provider "aws" {{}}\n{real}'))
+
+    def test_refuses_a_mock_of_the_wrong_cloud(self):
+        self.write("stack/main.tf", 'data "azurerm_client_config" "current" {}\n')
+        self.assertIn("azurerm", self.violation('mock_provider "aws" {}\n') or "")
+        self.assertIsNone(self.violation('mock_provider "azurerm" {}\n'))
+
+    def test_follows_local_modules(self):
+        self.write("stack/main.tf", 'module "inner" {\n  source = "../inner"\n}\n')
+        self.write("inner/main.tf", 'resource "azurerm_storage_account" "this" {}\n')
+        self.assertIsNotNone(self.violation('mock_provider "aws" {}\n'))
+        self.assertIsNone(self.violation('mock_provider "azurerm" {}\n'))
+
+    def test_refuses_a_module_that_it_cannot_read(self):
+        self.write("stack/main.tf", 'module "remote" {\n  source = "example/remote/aws"\n}\n')
+        self.assertIsNotNone(self.violation('mock_provider "aws" {}\n'))
 
     def test_refuses_options_that_run_tests_somewhere_else(self):
         for option in ["-cloud-run=app.terraform.io/o/m/aws", "-test-directory=/tmp/tests"]:

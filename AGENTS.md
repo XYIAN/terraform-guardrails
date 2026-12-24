@@ -10,10 +10,10 @@ that, through the [runbook](docs/runbook.md).
 | `terraform fmt -recursive` | Changes only the layout of files |
 | `terraform init -backend=false` | Downloads providers and never opens the state |
 | `terraform validate` | Reads files only |
-| `terraform test` | Uses mock providers. Refused if any test file has no mock for AWS |
+| `terraform test` | Uses mock providers. Refused if a test file does not mock every cloud it reaches |
 | `terraform version` | Prints a version |
 | `terraform providers` | Lists providers |
-| `mise run check` | Runs every check that needs no AWS account |
+| `mise run check` | Runs every check that needs no cloud account |
 
 ## You must never run
 
@@ -35,6 +35,8 @@ that, through the [runbook](docs/runbook.md).
 | `terraform output` | Can read secrets from the state |
 | `terraform show` | Can read secrets from the state |
 | `aws sts get-caller-identity` | No AWS command is needed for any task here |
+| `az account show` | No Azure command is needed for any task here |
+| `azd up` | Changes infrastructure |
 | `gh workflow run apply.yml` | Starts a change |
 | `gh run rerun 1234` | Can start a change again |
 | `gh api repos/o/r/actions/runs/1/pending_deployments` | Can approve a change |

@@ -63,7 +63,9 @@ class SettingsTest(unittest.TestCase):
         for command in ["apply", "destroy", "import", "state", "force-unlock", "taint", "plan"]:
             with self.subTest(command):
                 self.assertIn(f"Bash(terraform {command} *)", denied)
-        self.assertIn("Bash(aws *)", denied)
+        for tool in ["aws", "az", "azd"]:
+            with self.subTest(tool):
+                self.assertIn(f"Bash({tool} *)", denied)
 
     def test_never_allows_or_bypasses_anything(self):
         permissions = SETTINGS["permissions"]
@@ -76,6 +78,15 @@ class SettingsTest(unittest.TestCase):
             with self.subTest(path):
                 self.assertIn(f"Edit(/{path}/**)", asks)
         self.assertIn("Edit(/AGENTS.md)", asks)
+
+    def test_hides_azure_credentials_from_commands(self):
+        """Without this, the Azure provider uses the login of the person at this computer."""
+        environment = SETTINGS["env"]
+        self.assertEqual(environment["ARM_USE_CLI"], "false")
+        self.assertEqual(environment["AZURE_CONFIG_DIR"], "/dev/null")
+        for name in ["ARM_CLIENT_ID", "ARM_CLIENT_SECRET", "ARM_ACCESS_KEY", "ARM_SAS_TOKEN"]:
+            with self.subTest(name):
+                self.assertEqual(environment[name], "")
 
     def test_hides_aws_credentials_from_commands(self):
         environment = SETTINGS["env"]
