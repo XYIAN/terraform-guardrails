@@ -6,7 +6,7 @@ mock_provider "aws" {
 variables {
   name                     = "example-apply"
   oidc_provider_arn        = "arn:aws:iam::111111111111:oidc-provider/token.actions.githubusercontent.com"
-  github_repository        = "XYIAN@1/terraform-aws-guardrails@2"
+  github_repository        = "XYIAN@1/terraform-guardrails@2"
   github_environment       = "prod"
   permissions_boundary_arn = "arn:aws:iam::111111111111:policy/boundary"
   policy_statements = [{
@@ -27,7 +27,7 @@ run "trusts_one_environment_of_one_repository" {
       Condition = {
         StringEquals = {
           "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
-          "token.actions.githubusercontent.com:sub" = "repo:XYIAN@1/terraform-aws-guardrails@2:environment:prod"
+          "token.actions.githubusercontent.com:sub" = "repo:XYIAN@1/terraform-guardrails@2:environment:prod"
         }
       }
     }]
