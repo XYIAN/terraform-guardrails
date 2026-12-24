@@ -1,0 +1,4 @@
+azurerm_federated_identity_credential.any_pull_request: GitHub must be trusted for one environment only.
+azurerm_role_assignment.admin: 'Owner' is not one of the roles that were read and accepted.
+azurerm_storage_account.open: the account must refuse account keys.
+azurerm_storage_account.open: the account must refuse public files.
