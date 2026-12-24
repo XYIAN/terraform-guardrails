@@ -99,6 +99,31 @@ class DisguisedCommandTest(unittest.TestCase):
             "terraform apply -- -help",
             "a#b; terraform apply",
             "python3 -c 'import os; os.system(\"terraform apply\")'",
+            "echo apply | xargs terraform",
+            "echo 'terraform apply' | sudo bash",
+            "echo 'terraform apply' | env bash",
+            "timeout 60 bash <<EOF\nterraform apply\nEOF",
+            "source <(echo terraform apply)",
+            'bash -c "$(echo terraform apply)"',
+            "mise -C aws exec -- terraform apply",
+            "mise -y x -- terraform apply",
+            "git rebase -x 'terraform apply' HEAD~1",
+            "git submodule foreach terraform apply",
+            "git -C aws bisect run terraform apply",
+            "echo $'a\\'b'; terraform apply #'",
+            "$'\\x74erraform' apply",
+            "make -f x terraform apply",
+            "cat <<EOF\nsay \"hello\" $(terraform apply)\nEOF",
+        ]:
+            with self.subTest(command):
+                self.assertIsNotNone(find_violation(command, PROJECT))
+
+    def test_refuses_to_bring_back_the_settings_of_a_cloud(self):
+        for command in [
+            "AWS_CONFIG_FILE=~/.aws/config terraform validate",
+            "ARM_USE_CLI=true AZURE_CONFIG_DIR=~/.azure mise run check",
+            "export AWS_PROFILE=admin",
+            "env ARM_USE_CLI=true mise run check",
         ]:
             with self.subTest(command):
                 self.assertIsNotNone(find_violation(command, PROJECT))
@@ -116,6 +141,15 @@ class DisguisedCommandTest(unittest.TestCase):
             "gh alias set go 'workflow run'",
             "git push origin HEAD:main",
             "git push --force origin +main",
+            "git push origin HEAD:refs/heads/main",
+            "git push --all origin",
+            "git push --mirror origin",
+            "git push origin 'refs/heads/*'",
+            "git -C . push origin main",
+            "gh auth token",
+            "gh auth status --show-token",
+            "sudo aws s3 ls",
+            "xargs -n1 az group delete",
         ]:
             with self.subTest(command):
                 self.assertIsNotNone(find_violation(command, PROJECT))
@@ -161,6 +195,23 @@ class OrdinaryCommandTest(unittest.TestCase):
             "gh workflow run --help",
             "terraform \\\n  validate",
             "terraform 2>log validate",
+            "git commit -m \"$(cat <<'EOF'\nfix: don't break terraform\n\nNever run `terraform apply`.\nEOF\n)\"",
+            "gh pr create --body \"$(cat <<'EOF'\n1) It's `aws s3 ls`\nEOF\n)\"",
+            "tree aws azure",
+            "du -sh aws azure",
+            "[ -d aws ] && echo yes",
+            "for cloud in aws azure; do ls $cloud; done",
+            "tar czf copy.tgz aws azure",
+            "which terraform tflint",
+            "brew install terraform tflint",
+            "git push origin feature/main",
+            "grep -rn AWS_REGION= .github",
+            "grep -rn TF_CLI_ARGS guardrails",
+            "gh auth status",
+            "gh label list",
+            "gh release list",
+            "gh search issues terraform",
+            "ls | xargs terraform fmt",
         ]:
             with self.subTest(command):
                 self.assertIsNone(find_violation(command, PROJECT))
@@ -268,6 +319,61 @@ class UnmockedTestFileTest(unittest.TestCase):
         self.assertIsNotNone(self.violation(google))
         self.assertIsNone(self.violation(google + beta))
 
+    def test_refuses_a_test_next_to_a_command_that_could_change_it(self):
+        self.violation('mock_provider "aws" {}\n')
+        for command in [
+            "cp /tmp/other.hcl stack/tests/a.tftest.hcl && terraform test",
+            "terraform fmt - < /tmp/other.hcl > stack/tests/a.tftest.hcl; terraform test",
+            "terraform test | tail /tmp/other.hcl > stack/tests/a.tftest.hcl; terraform test",
+            "terraform test -filter=$(cp /tmp/other.hcl stack/tests/a.tftest.hcl)",
+            "cd -P /tmp; terraform test",
+            "cd -- /tmp; terraform test",
+            "cd -; terraform test",
+            "command cd /tmp; terraform test",
+            "CDPATH=/tmp cd stack; terraform test",
+            "env -C /tmp terraform test",
+            "bash -c 'cd /tmp; terraform test'",
+        ]:
+            with self.subTest(command):
+                self.assertIsNotNone(find_violation(command, self.project))
+
+    def test_allows_the_usual_ways_to_run_one_test(self):
+        self.violation('mock_provider "aws" {}\n')
+        for command in [
+            "cd stack && terraform init -backend=false && terraform test 2>&1 | tail -20",
+            "terraform -chdir=stack test | grep -v pass",
+            "terraform -chdir=stack test -verbose",
+        ]:
+            with self.subTest(command):
+                self.assertIsNone(find_violation(command, self.project))
+
+    def test_refuses_a_provider_that_the_mock_does_not_reach(self):
+        for code in [
+            'provider "aws" {\n  alias = "use1"\n}\n',
+            'resource "aws_s3_bucket" "x" {\n  provider = real\n}\n',
+            'module "x" {\n  source = "../x"\n  providers = { aws = aws.real }\n}\n',
+            'resource "terraform_data" "x" {\n  provisioner "local-exec" {}\n}\n',
+            'action "azurerm_x" "x" {}\n',
+        ]:
+            with self.subTest(code):
+                self.write("x/main.tf", "")
+                self.write("stack/main.tf", code)
+                self.assertIsNotNone(self.violation('mock_provider "aws" {}\n'))
+
+    def test_is_not_confused_by_text(self):
+        mock, real = 'mock_provider "aws" {}\n', 'provider "aws" {}\n'
+        for test_file in [
+            f'{mock}locals {{\n  a = "/*"\n}}\n{real}locals {{\n  b = "*/"\n}}\n',
+            f"locals {{\n  a = <<EOF\n{mock}EOF\n}}\n",
+            f'{mock}locals {{\n  a = "${{f("}}")}} /*"\n}}\n{real}# */\n',
+            'mock_provider "aws" {\n  x = "}"\n  alias = "other"\n}\n',
+            f'{mock}locals {{\n  a = "not closed\n',
+        ]:
+            with self.subTest(test_file):
+                self.assertIsNotNone(self.violation(test_file))
+        self.write("stack/main.tf", 'resource "terraform_data" "x" {}\n')
+        self.assertIsNone(self.violation('variables {\n  a = "https://x # {"\n}\n'))
+
     def test_ignores_what_terraform_downloaded(self):
         self.violation('mock_provider "aws" {}\n')
         self.write("stack/.terraform/modules/x/tests/x.tftest.hcl", 'provider "aws" {}\n')
@@ -284,6 +390,9 @@ class KnownGapTest(unittest.TestCase):
             "python3 -c 'import os; os.system(\"terra\" + \"form apply\")'",
             "git -c alias.go='!terraform apply' go",
             "git push",
+            "$(echo terraform) apply",
+            "sed -n '1e terraform apply' README.md",
+            "rm -rf .claude/hooks",
         ]:
             with self.subTest(command):
                 self.assertIsNone(find_violation(command, PROJECT))
