@@ -95,3 +95,4 @@ class CommandLineTest(unittest.TestCase):
         self.assertEqual(result.stderr.count("It does not exist, or cannot be read."), 2)
         self.assertNotIn("Traceback", result.stderr)
         self.assertEqual(self.exit_code(PROTECTED, ONLY_MAIN, None), 1)
+        self.assertNotIn("Traceback", self.run_check(PROTECTED, None, ONLY_MAIN).stderr)

@@ -78,8 +78,7 @@ file. Some rights to change things can still destroy data:
   and no apply identity can shorten that.
 
 The policies refuse a plan that turns those settings off on Azure, and any role they do not know by
-name. They
-do not read the policy or the lifecycle rules of a bucket. A person must.
+name. They do not read the policy or the lifecycle rules of a bucket. A person must.
 
 ## Risks that remain
 
