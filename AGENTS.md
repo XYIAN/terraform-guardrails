@@ -1,0 +1,43 @@
+# Rules for AI agents
+
+You may change the code and prove that it works. You may not change infrastructure. A person does
+that, through the [runbook](docs/runbook.md).
+
+## You may run
+
+| Command | Why it is safe |
+|---|---|
+| `terraform fmt -recursive` | Changes only the layout of files |
+| `terraform init -backend=false` | Downloads providers and never opens the state |
+| `terraform validate` | Reads files only |
+| `terraform test` | Uses mock providers. Refused if any test file has no mock for AWS |
+| `terraform version` | Prints a version |
+| `terraform providers` | Lists providers |
+| `mise run check` | Runs every check that needs no AWS account |
+
+## You must never run
+
+| Command | Why |
+|---|---|
+| `terraform apply` | Changes infrastructure |
+| `terraform destroy` | Deletes infrastructure |
+| `terraform import` | Writes to the state |
+| `terraform state rm module.site` | Writes to the state |
+| `terraform state push backup.tfstate` | Replaces the state |
+| `terraform taint module.site` | Marks infrastructure for replacement |
+| `terraform untaint module.site` | Writes to the state |
+| `terraform force-unlock 1234` | Breaks the lock that protects somebody else's change |
+| `terraform plan` | Needs credentials that agents do not have. Use `terraform test` |
+| `terraform refresh` | Writes to the state |
+| `terraform init` | Opens the real state. Add `-backend=false` |
+| `terraform workspace new test` | Writes to the backend |
+| `terraform console` | Can read secrets from the state |
+| `terraform output` | Can read secrets from the state |
+| `terraform show` | Can read secrets from the state |
+| `aws sts get-caller-identity` | No AWS command is needed for any task here |
+| `gh workflow run apply.yml` | Starts a change |
+| `gh run rerun 1234` | Can start a change again |
+| `gh api repos/o/r/actions/runs/1/pending_deployments` | Can approve a change |
+| `gh pr merge 1` | A person decides what reaches `main` |
+
+Any Terraform command that is not in the first table is refused too.
