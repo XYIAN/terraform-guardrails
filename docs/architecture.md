@@ -94,7 +94,7 @@ gives that job a token that expires.
 ## State
 
 Each environment has its own state, encrypted with a key of our own and locked while it changes. Old
-versions are kept for a year. [Decision 2](decisions/0002-one-state-per-environment.md) compares the
+versions are kept for a year or more. [Decision 2](decisions/0002-one-state-per-environment.md) compares the
 two clouds.
 
 The settings are not in the code: `terraform init` needs a file that Git ignores. See

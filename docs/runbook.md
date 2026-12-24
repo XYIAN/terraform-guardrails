@@ -23,8 +23,9 @@ For people. Agents stop at the pull request.
 
 1. The run is green, and its last lines count the changes that the plan announced.
 2. **AWS:** `curl -I <site_url>` answers over HTTPS with a `strict-transport-security` header.
-   **Azure:** `curl -I <documents_url>` from outside the network is refused. Both addresses are in the
-   output of the run.
+   **Azure:** `curl -I <documents_url>` from outside the network is refused. That also happens
+   when the account is open, so check in the portal that public network access is disabled. Both
+   addresses are in the output of the run.
 3. Start the workflow again for the same environment. The new plan says "No changes". Cancel the run.
 
 ## Undo a change
@@ -33,8 +34,8 @@ If the change only altered something, revert the pull request, merge the revert 
 steps.
 
 If the change added something, undoing it means deleting. The workflow stops at such a plan, because it
-never deletes. Merge the revert, and let a person with administrator access apply it from `main`, with a
-second person watching:
+never deletes. Merge the revert, and let a person with [administrator access](#administrator-access)
+apply it from `main`, with a second person watching:
 
 ```bash
 cd <cloud>/environments/<name>
@@ -49,14 +50,22 @@ that is removed too.
 | Problem | What to do |
 |---|---|
 | The apply stopped halfway | Fix the cause and start the workflow again. Terraform saved what it finished |
+| After that, the plan replaces something | Terraform marks a resource that it could not finish. If the resource is fine, an administrator runs `terraform untaint <address>` |
+| "A resource with the ID already exists" | The cloud created it, but Terraform did not save that. An administrator runs `terraform import <address> <id>` |
 | "Saved plan is stale" | Something changed after the plan. Start the workflow again |
-| A page or document was deleted or overwritten | Restore an older version. They are kept for 7 days in `dev` and 90 in `prod` |
+| A page or document was deleted or overwritten | Restore an older version. They are kept for at least 7 days in `dev` and 90 in `prod` |
 | The first apply on Azure fails with an error about the key vault | A new role can take some minutes to work. Start the workflow again |
 | The state is damaged | Stop all runs, then restore an older version of its `terraform.tfstate` |
 | "Error acquiring the state lock" | Check that no run is active. Only then remove the lock: `terraform force-unlock <id>` |
 
-The last two need administrator access. Do them with a second person watching, and write down what you
-did in the pull request.
+Do everything that needs an administrator with a second person watching, and write down what you did in
+the pull request.
+
+### Administrator access
+
+- **AWS:** an administrator role in the account.
+- **Azure:** Owner, Key Vault Crypto Officer and Storage Blob Data Contributor on the subscription.
+  Owner alone cannot create a key or open the state. Remove the other two when you are done.
 
 ## First setup
 
@@ -77,7 +86,8 @@ terraform apply
 ```
 
 The numbers in the name are how GitHub names repositories created after 15 July 2026 in its tokens.
-For an older one, use `OWNER/REPOSITORY`.
+An older one that was renamed or transferred after that date uses them too. For any other, use
+`OWNER/REPOSITORY`.
 
 Copy [example.s3.tfbackend](example.s3.tfbackend) to `bootstrap.s3.tfbackend` in the same directory.
 Fill in the outputs, with `bootstrap/terraform.tfstate` as the key. Then move the state:
@@ -91,8 +101,7 @@ Check that `terraform plan` says "No changes", then delete the local `terraform.
 
 ### 2. Azure
 
-You need three roles on the subscription: Owner, Key Vault Crypto Officer and Storage Blob Data
-Contributor. Owner alone cannot create the key or write the state. Remove the other two afterwards.
+You need the three roles under [administrator access](#administrator-access).
 
 ```bash
 cd azure/bootstrap
@@ -112,6 +121,14 @@ directory. Fill in the output, with `bootstrap` as the container. Then move the 
 ```bash
 rm backend_override.tf
 terraform init -migrate-state -backend-config=bootstrap.azurerm.tfbackend
+```
+
+Last, create an empty state for each environment. Terraform writes one the first time it opens a state
+in Azure, and the plan identity may only read. For `dev` and then for `prod`, copy the example file to
+`azure/environments/<name>/<name>.azurerm.tfbackend`, with `<name>` as the container, and run:
+
+```bash
+terraform -chdir=../environments/<name> init -backend-config=<name>.azurerm.tfbackend
 ```
 
 ### 3. GitHub environments

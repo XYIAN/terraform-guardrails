@@ -198,7 +198,7 @@ class OrdinaryCommandTest(unittest.TestCase):
             "gh workflow run --help",
             "terraform \\\n  validate",
             "terraform 2>log validate",
-            "git commit -m \"$(cat <<'EOF'\nfix: don't break terraform\nNever run `terraform apply`\nEOF\n)\"",
+            "git commit -m \"$(cat <<'EOF'\ndon't break terraform\nor run `terraform apply`\nEOF\n)\"",
             "gh pr edit --body \"$(cat <<'EOF'\n1) It's `aws s3 ls`\nEOF\n)\"",
             "tree aws azure",
             "du -sh aws azure",

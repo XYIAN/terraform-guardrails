@@ -17,6 +17,7 @@ that is not committed.
 | Separation | A folder per environment in one bucket. The role names the exact file | A container per environment in one account, because Azure gives roles per container |
 | Lock | A file next to the state. Terraform has deprecated locking with DynamoDB | A lease on the state file, which the backend always takes |
 | Sign-in | A role | An identity in Entra ID. The keys of the account are turned off |
+| First use | Terraform starts without a state | Terraform writes an empty state, so a person must open each one once |
 
 ## Consequences
 

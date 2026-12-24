@@ -19,10 +19,10 @@ repository, but they are settings in the clouds and in GitHub that
 |---|---|---|
 | **No credentials** | The apply and plan identities trust only named GitHub environments of this repository. No key is stored anywhere | Help if a person signs in to a cloud on the computer where the agent works |
 | **GitHub environments** | Only `main` can use them. `aws-dev`, `aws-prod`, `azure-dev` and `azure-prod` wait for a person who did not start the run | Help if the agent can act as a second person on GitHub |
-| **Rights in the cloud** | A plan can only read. An apply has rights in its own environment, and none to delete infrastructure | Stop a harmful change that a person approved. See [what an approved change can still do](#what-an-approved-change-can-still-do) |
+| **Rights in the cloud** | A plan can only read. An apply has rights in its own environment, and its own rights do not include deleting anything | Stop a harmful change that a person approved. See [what an approved change can still do](#what-an-approved-change-can-still-do) |
 | **CI** | Tests and policies run on every pull request, with a token that can only read | Judge whether a change is a good idea |
 | **Command hook** | Claude Code runs [check_command.py](../.claude/hooks/check_command.py) before each shell command, and refuses what [AGENTS.md](../AGENTS.md) forbids | See everything. See [what gets past it](#what-gets-past-the-command-hook) |
-| **Settings** | [settings.json](../.claude/settings.json) refuses the plain form of the most dangerous commands, and hides cloud credentials from the agent's shell | Apply to agents other than Claude Code |
+| **Settings** | [settings.json](../.claude/settings.json) refuses the plain form of the most dangerous commands, and hides the usual cloud credentials from the agent's shell | Apply to agents other than Claude Code |
 | **AGENTS.md** | Tells any agent the rules and the reasons | Enforce anything |
 
 The Azure provider signs in as whoever used `az login` on the computer, without asking. That is why the
@@ -34,11 +34,12 @@ settings turn it off for the agent.
 |---|---|
 | Run `terraform apply` | The settings and the hook refuse it. Without credentials it would fail anyway |
 | Hide it in `bash -c`, `xargs`, `docker run`, `$(...)`, or text that goes to a shell | The hook reads those too, and refuses it |
-| Run `terraform test` without a mock, which would create real infrastructure | The hook reads every test and module first, and refuses |
+| Run `terraform test` without a mock, which would create real infrastructure | The hook reads every test and module first, and refuses. The scripts behind `mise run check` do the same |
+| Swap a test in the same command that runs it | The hook allows `terraform test` only on its own, or after `cd` |
 | Start or approve the apply workflow | The hook refuses `gh workflow run`, `gh api` and `gh pr review`. GitHub does not let whoever started a run approve it |
 | Add a workflow that asks a cloud for credentials in a pull request | The clouds trust only named environments, and those accept only `main` |
-| Remove the approval from `apply.yml` | A policy requires the environment and the check of its protection rules, and the file has a code owner |
-| Weaken the hook or a policy together with the change that needs it | Claude Code asks before it edits those files, and they have a code owner. A person must notice it in review |
+| Remove the approval from `apply.yml` | A policy requires the environment and the exact check of its protection rules, accepts only known steps next to the credentials, and refuses every secret. The file has a code owner |
+| Weaken the hook or a policy together with the change that needs it | Claude Code asks before its edit tools change those files, but a shell command can change them too. They have a code owner, so a person must notice it in review |
 | Replace an environment by one without protection | The apply workflow reads the protection rules from GitHub before it plans, and stops if one is missing |
 
 ## What gets past the command hook
@@ -48,11 +49,13 @@ The hook reads the text of a command without running it. These kinds of commands
 - **Names that only exist while it runs:** `T=terraform; $T apply`, or the output of another command
 - **Files:** `./deploy.sh`, an alias in Git, or a task that the agent added to `mise.toml`
 - **Other languages** that put the name together: `python3 -c '...'`
-- **`git push` while on `main`:** only a rule on GitHub can stop that
+- **Harmless tools with an option that starts programs**, such as the `e` command of `sed`
+- **Changes to the rules:** `rm -rf .claude/hooks`. Review and the clouds must stop what follows
+- **`git push` while on `main`,** without naming the branch: only a rule on GitHub can stop that
 - **Other tools:** it knows Terraform, OpenTofu, Terragrunt, `aws`, `az`, `azd` and `gh`, and not, for
   example, `curl` or the PowerShell modules of a cloud
 
-[A test](../guardrails/tests/test_command_policy.py) keeps examples of the first three, and fails if one
+[A test](../guardrails/tests/test_command_policy.py) keeps an example of each except the last, and fails if one
 is ever caught. The hook catches mistakes and simple tricks. The missing credentials and the approval
 are what make the boundary hold.
 
@@ -61,15 +64,18 @@ breaks, for example because Python is missing.
 
 ## What an approved change can still do
 
-No identity has a right to delete infrastructure, but some rights to change things can destroy data:
+No role names a right to delete, but some rights to change things can still destroy data:
 
 - **AWS:** an apply role can change the policy and the lifecycle rules of its own bucket. Either can end
   with deleted pages.
-- **Azure:** an apply identity can give any service in its resource group the right to write documents,
-  and with that to delete them. It can also delete its own state. Both can be restored: documents for 7
-  days in `dev` and 90 in `prod`, the state for a year.
+- **Azure:** an apply identity can give a service, or itself, the role that writes documents, and that
+  role also deletes them. It can also turn off the settings that keep deleted files. After both,
+  nothing can be restored.
+- **Both:** a new state can replace the old one. Old versions of the state are kept for a year or more,
+  and no apply identity can shorten that.
 
-This is why a person reads the plan, and why old versions are kept.
+The policies refuse a plan that turns those settings off on Azure, and any role they do not know. They
+do not read the policy or the lifecycle rules of a bucket. A person must.
 
 ## Risks that remain
 
@@ -83,5 +89,6 @@ This is why a person reads the plan, and why old versions are kept.
 - **People approve plans they did not read.** The workflow puts the plan on the page where they approve,
   with the names of the values that no policy could check because nobody knows them yet.
 - **The plan file can contain secrets.** It is stored for one day, and anybody who can read this
-  repository can download it. Nothing here puts a secret in the state today. Encrypt the file before
-  that changes.
+  repository can download it. On Azure, the provider also writes the keys of a storage account
+  to the state when an Owner runs it. Those keys do not work, because the accounts refuse them. Nothing
+  else here is a secret. Encrypt the file before that changes.
