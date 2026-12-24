@@ -32,6 +32,16 @@ class AgentsFileTest(unittest.TestCase):
 
 
 class DisguisedCommandTest(unittest.TestCase):
+    def test_refuses_init_when_anything_turns_the_backend_on(self):
+        for command in [
+            "terraform init -backend=false -backend=true",
+            "terraform init --backend=true",
+            "TF_CLI_ARGS_init=-backend=true terraform init -backend=false",
+            "export TF_CLI_ARGS=-backend=true",
+        ]:
+            with self.subTest(command):
+                self.assertIsNotNone(find_violation(command, PROJECT))
+
     def test_refuses_apply_however_it_is_written(self):
         for command in [
             "terraform apply -auto-approve",
@@ -64,6 +74,25 @@ class DisguisedCommandTest(unittest.TestCase):
             "mise exec -- terraform apply",
             "docker run --rm hashicorp/terraform:1.17 apply",
             "time terraform apply",
+            "terraform -chdir=$(git rev-parse --show-toplevel)/aws/environments/dev apply",
+            "terraform -chdir=`pwd`/aws/environments/dev apply",
+            "terraform >log apply",
+            "terraform 2>&1 apply",
+            "terraform apply # it's approved",
+            "echo 'terraform apply' | sh",
+            "echo terraform apply | bash",
+            "bash <<< 'terraform apply'",
+            "bash <<EOF\nterraform apply\nEOF",
+            "cat <<EOF\n$(terraform apply)\nEOF",
+            "mise x -c 'terraform apply'",
+            "bash -c -e 'terraform apply'",
+            "env -S 'terraform apply'",
+            "fish -c 'terraform apply'",
+            "docker run hashicorp/terraform@sha256:0123 apply",
+            "while true; do terraform apply; done",
+            "! terraform apply",
+            "a#b; terraform apply",
+            "python3 -c 'import os; os.system(\"terraform apply\")'",
         ]:
             with self.subTest(command):
                 self.assertIsNotNone(find_violation(command, PROJECT))
@@ -76,6 +105,11 @@ class DisguisedCommandTest(unittest.TestCase):
             "/usr/local/bin/aws s3 ls",
             "gh -R XYIAN/terraform-aws-guardrails workflow run apply.yml",
             "gh workflow enable apply.yml",
+            "gh workflow run apply.yml -f environment=dev # don't wait",
+            "gh secret set KEY",
+            "gh alias set go 'workflow run'",
+            "git push origin HEAD:main",
+            "git push --force origin +main",
         ]:
             with self.subTest(command):
                 self.assertIsNotNone(find_violation(command, PROJECT))
@@ -102,6 +136,18 @@ class OrdinaryCommandTest(unittest.TestCase):
             "terraform -chdir=environments/dev validate",
             "terraform -chdir=modules/private-bucket init -backend=false -input=false",
             "terraform fmt -check -recursive -diff",
+            "terraform --chdir=aws/bootstrap validate",
+            "terraform apply -help",
+            "terraform validate # don't touch the state",
+            "git commit -m 'docs: explain `terraform apply`'",
+            "grep -rn aws modules",
+            "grep terraform README.md",
+            "find . -name terraform -type d",
+            "mise install terraform tflint",
+            "cat > notes.md <<'EOF'\nterraform apply\nEOF",
+            "echo 'never run terraform apply'",
+            "git push -u origin feature",
+            "cd aws/bootstrap && terraform test",
         ]:
             with self.subTest(command):
                 self.assertIsNone(find_violation(command, PROJECT))
@@ -154,9 +200,48 @@ class UnmockedTestFileTest(unittest.TestCase):
         self.assertIsNotNone(self.violation('mock_provider "aws" {}\n'))
 
     def test_refuses_options_that_run_tests_somewhere_else(self):
-        for option in ["-cloud-run=app.terraform.io/o/m/aws", "-test-directory=/tmp/tests"]:
+        for option in [
+            "--cloud-run=app.terraform.io/o/m/aws",
+            "--test-directory=/tmp/tests",
+            "-cloud-run=app.terraform.io/o/m/aws",
+            "-test-directory=/tmp/tests",
+        ]:
             with self.subTest(option):
                 self.assertIsNotNone(find_violation(f"terraform test {option}", self.project))
+
+    def test_refuses_to_test_another_project(self):
+        self.violation('mock_provider "aws" {}\n')
+        for command in [
+            "cd /tmp && terraform test",
+            "cd .. && terraform test",
+            'cd "$HOME" && terraform test',
+            "terraform -chdir=/tmp test",
+            "terraform -chdir=$(mktemp -d) test",
+            "(cd stack); cd ../other && terraform test",
+        ]:
+            with self.subTest(command):
+                self.assertIsNotNone(find_violation(command, self.project))
+        self.assertIsNotNone(find_violation("terraform test", self.project, Path("/tmp")))
+        self.assertIsNone(find_violation("cd stack && terraform test", self.project))
+
+    def test_refuses_a_mock_that_does_not_replace_the_default_provider(self):
+        for test_file in [
+            'mock_provider "aws" {\n  alias = "other"\n}\n',
+            '/*\nmock_provider "aws" {}\n*/\n',
+            'mock_provider "aws" {}\nprovider aws {}\n',
+        ]:
+            with self.subTest(test_file):
+                self.assertIsNotNone(self.violation(test_file))
+
+    def test_follows_modules_that_only_a_test_uses(self):
+        self.write("setup/main.tf", 'resource "azurerm_storage_account" "this" {}\n')
+        run = 'run "setup" {\n  module {\n    source = "../setup"\n  }\n}\n'
+        self.assertIsNotNone(self.violation(f'mock_provider "aws" {{}}\n{run}'))
+
+    def test_refuses_json_that_it_does_not_read(self):
+        self.violation('mock_provider "aws" {}\n')
+        self.write("stack/more.tf.json", "{}")
+        self.assertIsNotNone(find_violation("terraform test", self.project))
 
 
 class KnownGapTest(unittest.TestCase):
@@ -166,7 +251,9 @@ class KnownGapTest(unittest.TestCase):
         for command in [
             "T=terraform; $T apply",
             "./deploy.sh",
-            "python3 -c 'import os; os.system(\"terraform \" + \"apply\")'",
+            "python3 -c 'import os; os.system(\"terra\" + \"form apply\")'",
+            "git -c alias.go='!terraform apply' go",
+            "git push",
         ]:
             with self.subTest(command):
                 self.assertIsNone(find_violation(command, PROJECT))

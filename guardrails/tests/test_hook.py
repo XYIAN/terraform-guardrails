@@ -30,8 +30,9 @@ def run_hook(stdin: str) -> subprocess.CompletedProcess:
     )
 
 
-def run_hook_for(command: str) -> subprocess.CompletedProcess:
-    return run_hook(json.dumps({"tool_name": "Bash", "tool_input": {"command": command}}))
+def run_hook_for(command: str, directory: Path = PROJECT) -> subprocess.CompletedProcess:
+    call = {"tool_name": "Bash", "cwd": str(directory), "tool_input": {"command": command}}
+    return run_hook(json.dumps(call))
 
 
 class HookTest(unittest.TestCase):
@@ -44,6 +45,9 @@ class HookTest(unittest.TestCase):
     def test_lets_a_safe_command_through_without_a_word(self):
         result = run_hook_for("terraform validate")
         self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+
+    def test_blocks_a_test_that_starts_outside_the_project(self):
+        self.assertEqual(run_hook_for("terraform test", Path("/tmp")).returncode, BLOCKED)
 
     def test_blocks_when_it_cannot_read_its_input(self):
         for stdin in ["", "not json", "{}", '{"tool_input": {}}', '{"tool_input": {"command": 1}}']:
@@ -74,10 +78,12 @@ class SettingsTest(unittest.TestCase):
 
     def test_asks_a_person_before_the_guardrails_change(self):
         asks = SETTINGS["permissions"]["ask"]
-        for path in [".claude", ".github", "guardrails", "policy"]:
+        for path in [".claude", ".github", "guardrails", "policy", "scripts"]:
             with self.subTest(path):
                 self.assertIn(f"Edit(/{path}/**)", asks)
-        self.assertIn("Edit(/AGENTS.md)", asks)
+        for path in ["AGENTS.md", "CLAUDE.md", "mise.toml", ".trivyignore.yaml"]:
+            with self.subTest(path):
+                self.assertIn(f"Edit(/{path})", asks)
 
     def test_hides_azure_credentials_from_commands(self):
         """Without this, the Azure provider uses the login of the person at this computer."""

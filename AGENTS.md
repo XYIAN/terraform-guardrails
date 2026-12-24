@@ -12,8 +12,9 @@ that, through the [runbook](docs/runbook.md).
 | `terraform validate` | Reads files only |
 | `terraform test` | Uses mock providers. Refused if a test file does not mock every cloud it reaches |
 | `terraform version` | Prints a version |
-| `terraform providers` | Lists providers |
+| `terraform providers lock -platform=linux_amd64` | Writes checksums to the lock file |
 | `mise run check` | Runs every check that needs no cloud account |
+| `gh pr create --fill` | Opens a pull request. Reading with `gh` is fine too |
 
 ## You must never run
 
@@ -37,9 +38,14 @@ that, through the [runbook](docs/runbook.md).
 | `aws sts get-caller-identity` | No AWS command is needed for any task here |
 | `az account show` | No Azure command is needed for any task here |
 | `azd up` | Changes infrastructure |
+| `terraform providers` | Reads the state |
 | `gh workflow run apply.yml` | Starts a change |
 | `gh run rerun 1234` | Can start a change again |
 | `gh api repos/o/r/actions/runs/1/pending_deployments` | Can approve a change |
 | `gh pr merge 1` | A person decides what reaches `main` |
+| `gh pr review 1 --approve` | A person approves |
+| `gh variable set AWS_ROLE_ARN --body x` | Changes which role a workflow uses |
+| `gh repo edit --visibility public` | Changes the settings of the repository |
+| `git push origin main` | A person decides what reaches `main` |
 
-Any Terraform command that is not in the first table is refused too.
+Anything else that `terraform` or `gh` can do to the cloud or to GitHub's settings is refused too.
