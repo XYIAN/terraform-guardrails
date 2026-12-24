@@ -1,0 +1,29 @@
+min_version = "2026.12.0"
+
+[tools]
+opa = "1.23.3"
+terraform = "1.17.3"
+tflint = "0.66.0"
+trivy = "0.77.0"
+
+[env]
+# Modules have no lock file, so without this every module downloads the provider again.
+TF_PLUGIN_CACHE_DIR = "{{config_root}}/build/plugin-cache"
+TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE = "true"
+TF_IN_AUTOMATION = "true"
+
+[tasks.check]
+description = "Run every check that needs no AWS account"
+depends = ["format", "guardrails", "test"]
+
+[tasks.format]
+description = "Check the layout of all Terraform files"
+run = "terraform fmt -check -diff -recursive"
+
+[tasks.guardrails]
+description = "Test the rules for AI agents"
+run = "python3 -B -m unittest discover -s guardrails/tests -t ."
+
+[tasks.test]
+description = "Validate and test every module and environment with mock providers"
+run = "scripts/test-terraform.sh"
