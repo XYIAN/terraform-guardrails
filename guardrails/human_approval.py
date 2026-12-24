@@ -3,6 +3,8 @@
 GitHub creates a missing environment without any protection, so naming one proves nothing.
 """
 
+from __future__ import annotations
+
 import json
 import sys
 

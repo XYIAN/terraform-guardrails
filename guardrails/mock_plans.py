@@ -1,5 +1,7 @@
 """Saves the plans that `terraform test -json -verbose` prints, so policies can check them."""
 
+from __future__ import annotations
+
 import json
 import sys
 from collections.abc import Iterable

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import re
 import tempfile
 import unittest
@@ -91,6 +93,9 @@ class DisguisedCommandTest(unittest.TestCase):
             "docker run hashicorp/terraform@sha256:0123 apply",
             "while true; do terraform apply; done",
             "! terraform apply",
+            "TERRAFORM apply",
+            "echo $'terraform apply' | sh",
+            "terraform apply -- -help",
             "a#b; terraform apply",
             "python3 -c 'import os; os.system(\"terraform apply\")'",
         ]:

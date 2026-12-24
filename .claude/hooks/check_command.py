@@ -8,15 +8,15 @@ PROJECT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT))
 sys.dont_write_bytecode = True
 
-from guardrails.command_policy import find_violation  # noqa: E402
-
 BLOCK = 2
 
 
-def main() -> int:
+def main():
     try:
-        command = json.load(sys.stdin)["tool_input"]["command"]
-        violation = find_violation(command, PROJECT)
+        from guardrails.command_policy import find_violation
+
+        call = json.load(sys.stdin)
+        violation = find_violation(call["tool_input"]["command"], PROJECT, Path(call["cwd"]))
     except Exception as error:
         violation = f"The command could not be checked ({type(error).__name__})."
     if violation is None:

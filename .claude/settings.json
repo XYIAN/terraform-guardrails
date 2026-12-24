@@ -24,6 +24,12 @@
       "Bash(gh run rerun *)",
       "Bash(gh api *)",
       "Bash(gh pr merge *)",
+      "Bash(gh pr review *)",
+      "Bash(gh secret *)",
+      "Bash(gh variable *)",
+      "Bash(gh repo edit *)",
+      "Bash(tofu *)",
+      "Bash(terragrunt *)",
       "Read(~/.aws/**)",
       "Read(~/.azure/**)",
       "Read(**/*.tfstate)",
@@ -35,6 +41,9 @@
       "Edit(/.github/**)",
       "Edit(/guardrails/**)",
       "Edit(/policy/**)",
+      "Edit(/scripts/**)",
+      "Edit(/mise.toml)",
+      "Edit(/.trivyignore.yaml)",
       "Edit(/AGENTS.md)",
       "Edit(/CLAUDE.md)"
     ]
