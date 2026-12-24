@@ -40,4 +40,4 @@ run = "scripts/lint-terraform.sh"
 
 [tasks.scan]
 description = "Scan the Terraform code for insecure settings"
-run = "trivy config --exit-code 1 --skip-dirs policy/fixtures --skip-dirs '**/.terraform' ."
+run = "trivy config --exit-code 1 --ignorefile .trivyignore.yaml --skip-dirs policy/fixtures --skip-dirs '**/.terraform' ."

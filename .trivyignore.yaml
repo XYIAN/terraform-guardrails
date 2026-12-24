@@ -1,0 +1,11 @@
+# Findings that were read and accepted. docs/architecture.md says what would change the decision.
+misconfigurations:
+  - id: AWS-0010
+    paths: [modules/static-site/main.tf]
+    statement: Access logs hold the addresses of visitors, and nobody here would read them.
+  - id: AWS-0011
+    paths: [modules/static-site/main.tf]
+    statement: The site has public files and no server code, so a firewall has little to protect.
+  - id: AWS-0089
+    paths: [modules/private-bucket/main.tf]
+    statement: Reads of the state can be recorded with CloudTrail data events, which belong to the account and not to this repository.
