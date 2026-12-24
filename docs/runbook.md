@@ -112,8 +112,8 @@ terraform init
 terraform apply
 ```
 
-If it fails with an error about the key vault, wait some minutes and apply again: new roles take time
-to work.
+If it fails with an error about the key vault, or with "could not find role", wait some minutes and
+apply again: new roles take time to work.
 
 Copy [example.azurerm.tfbackend](example.azurerm.tfbackend) to `bootstrap.azurerm.tfbackend` in the same
 directory. Fill in the output, with `bootstrap` as the container. Then move the state as for AWS:

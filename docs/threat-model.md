@@ -19,7 +19,7 @@ repository, but they are settings in the clouds and in GitHub that
 |---|---|---|
 | **No credentials** | The apply and plan identities trust only named GitHub environments of this repository. No key is stored anywhere | Help if a person signs in to a cloud on the computer where the agent works |
 | **GitHub environments** | Only `main` can use them. `aws-dev`, `aws-prod`, `azure-dev` and `azure-prod` wait for a person who did not start the run | Help if the agent can act as a second person on GitHub |
-| **Rights in the cloud** | A plan can only read. An apply has rights in its own environment, and its own rights do not include deleting anything | Stop a harmful change that a person approved. See [what an approved change can still do](#what-an-approved-change-can-still-do) |
+| **Rights in the cloud** | A plan can only read. An apply has rights in its own environment, and none to delete infrastructure, documents or a state | Stop a harmful change that a person approved. See [what an approved change can still do](#what-an-approved-change-can-still-do) |
 | **CI** | Tests and policies run on every pull request, with a token that can only read | Judge whether a change is a good idea |
 | **Command hook** | Claude Code runs [check_command.py](../.claude/hooks/check_command.py) before each shell command, and refuses what [AGENTS.md](../AGENTS.md) forbids | See everything. See [what gets past it](#what-gets-past-the-command-hook) |
 | **Settings** | [settings.json](../.claude/settings.json) refuses the plain form of the most dangerous commands, and hides the usual cloud credentials from the agent's shell | Apply to agents other than Claude Code |
@@ -38,7 +38,7 @@ settings turn it off for the agent.
 | Swap a test in the same command that runs it | The hook allows `terraform test` only on its own, or after `cd` |
 | Start or approve the apply workflow | The hook refuses `gh workflow run`, `gh api` and `gh pr review`. GitHub does not let whoever started a run approve it |
 | Add a workflow that asks a cloud for credentials in a pull request | The clouds trust only named environments, and those accept only `main` |
-| Remove the approval from `apply.yml` | A policy requires the environment and the exact check of its protection rules, accepts only known steps next to the credentials, and refuses every secret. The file has a code owner |
+| Remove the approval from `apply.yml` | A policy requires the environment and the exact check of its protection rules, accepts only known steps next to the credentials that can change things, and refuses secrets. The file has a code owner |
 | Weaken the hook or a policy together with the change that needs it | Claude Code asks before its edit tools change those files, but a shell command can change them too. They have a code owner, so a person must notice it in review |
 | Replace an environment by one without protection | The apply workflow reads the protection rules from GitHub before it plans, and stops if one is missing |
 
@@ -46,14 +46,15 @@ settings turn it off for the agent.
 
 The hook reads the text of a command without running it. These kinds of commands get through:
 
-- **Names that only exist while it runs:** `T=terraform; $T apply`, or the output of another command
+- **Names that only exist while it runs:** `T=terraform; $T apply`, `{terraform,apply}`, or the output
+  of another command
 - **Files:** `./deploy.sh`, an alias in Git, or a task that the agent added to `mise.toml`
 - **Other languages** that put the name together: `python3 -c '...'`
 - **Harmless tools with an option that starts programs**, such as the `e` command of `sed`
 - **Changes to the rules:** `rm -rf .claude/hooks`. Review and the clouds must stop what follows
 - **`git push` while on `main`,** without naming the branch: only a rule on GitHub can stop that
 - **Other tools:** it knows Terraform, OpenTofu, Terragrunt, `aws`, `az`, `azd` and `gh`, and not, for
-  example, `curl` or the PowerShell modules of a cloud
+  example, `curl`, `npx cdk`, `python3 -m awscli` or the PowerShell modules of a cloud
 
 [A test](../guardrails/tests/test_command_policy.py) keeps an example of each except the last, and fails if one
 is ever caught. The hook catches mistakes and simple tricks. The missing credentials and the approval
@@ -64,9 +65,11 @@ breaks, for example because Python is missing.
 
 ## What an approved change can still do
 
-No role names a right to delete, but some rights to change things can still destroy data:
+No apply identity may delete infrastructure, documents or a state. On AWS it deletes only its own lock
+file. Some rights to change things can still destroy data:
 
-- **AWS:** an apply role can change the policy and the lifecycle rules of its own bucket. Either can end
+- **AWS:** the role that publishes pages also deletes them, and an apply role can change who may use
+  it. An apply role can also change the policy and the lifecycle rules of its own bucket. Either can end
   with deleted pages. It can also take over a CloudFront distribution that has no `Environment` tag.
 - **Azure:** an apply identity can give a service, or itself, the role that writes documents, and that
   role also deletes them. It can also turn off the settings that keep deleted files. After both,
@@ -74,7 +77,8 @@ No role names a right to delete, but some rights to change things can still dest
 - **Both:** a new state can replace the old one. Old versions of the state are kept for a year or more,
   and no apply identity can shorten that.
 
-The policies refuse a plan that turns those settings off on Azure, and any role they do not know. They
+The policies refuse a plan that turns those settings off on Azure, and any role they do not know by
+name. They
 do not read the policy or the lifecycle rules of a bucket. A person must.
 
 ## Risks that remain
