@@ -6,7 +6,7 @@
 *.tfbackend
 !docs/example.s3.tfbackend
 build/
-modules/**/.terraform.lock.hcl
+**/modules/**/.terraform.lock.hcl
 policy/**/.terraform.lock.hcl
 __pycache__/
 .env

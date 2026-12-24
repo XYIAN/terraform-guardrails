@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the policies against the workflows and against plans made with mock providers. Needs no AWS
+# Runs the policies against the workflows and against plans made with mock providers. Needs no cloud
 # account.
 set -euo pipefail
 
@@ -35,15 +35,17 @@ done
 # A mock plan has no unknown values, so nothing may be left unchecked.
 all_findings="data.terraform.deny | data.terraform.unchecked"
 
-insecure=policy/fixtures/insecure
-save_plans "$insecure"
-if ! diff "$insecure/expected.txt" <(findings "$plans/$insecure/insecure.json" "$all_findings"); then
-  echo "The policies no longer refuse the insecure example as expected."
-  exit 1
-fi
-echo "The insecure example is refused."
+for insecure in policy/fixtures/*; do
+  save_plans "$insecure"
+  if diff "$insecure/expected.txt" <(findings "$plans/$insecure/insecure.json" "$all_findings"); then
+    echo "ok   $insecure is refused"
+  else
+    echo "FAIL $insecure is not refused as expected"
+    failed=1
+  fi
+done
 
-for directory in bootstrap environments/*; do
+for directory in */bootstrap */environments/*; do
   save_plans "$directory"
   for plan in "$plans/$directory"/*.json; do
     check "$plan" "$all_findings"

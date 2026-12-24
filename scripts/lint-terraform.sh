@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 tflint --init
 
 failed=0
-for directory in bootstrap environments/* modules/*; do
+for directory in */bootstrap */environments/* */modules/*; do
   tflint --config="$PWD/.tflint.hcl" --chdir="$directory" || failed=1
 done
 exit "$failed"
