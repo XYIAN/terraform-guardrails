@@ -43,3 +43,15 @@ mock_data "aws_caller_identity" {
     account_id = "111111111111"
   }
 }
+
+mock_resource "aws_cloudfront_origin_access_control" {
+  defaults = {
+    id = "EMOCKACCESSCONTROL"
+  }
+}
+
+mock_data "aws_cloudfront_response_headers_policy" {
+  defaults = {
+    id = "mock-security-headers"
+  }
+}

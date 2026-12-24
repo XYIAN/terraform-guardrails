@@ -47,8 +47,8 @@ run "keeps_each_role_inside_its_own_state" {
 
   assert {
     condition = alltrue(flatten([
-      for environment, statements in merge(local.apply_statements, local.plan_statements) : [
-        for statement in statements : [
+      for environment in local.environments : [
+        for statement in concat(local.apply_statements[environment], local.plan_statements[environment]) : [
           for resource in statement.resources : startswith(resource, "arn:aws:s3:::mock-bucket/${environment}/")
         ] if startswith(statement.sid, "State")
       ]

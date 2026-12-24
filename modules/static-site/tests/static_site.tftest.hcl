@@ -26,7 +26,7 @@ run "serves_the_private_bucket_over_https_only" {
   }
 
   assert {
-    condition     = one(aws_cloudfront_distribution.this.origin).origin_access_control_id == aws_cloudfront_origin_access_control.this.id
+    condition     = one(aws_cloudfront_distribution.this.origin).origin_access_control_id == "EMOCKACCESSCONTROL"
     error_message = "CloudFront must sign its requests to the bucket."
   }
 
@@ -40,8 +40,17 @@ run "sends_security_headers" {
   command = plan
 
   assert {
-    condition     = one(aws_cloudfront_distribution.this.default_cache_behavior).response_headers_policy_id == data.aws_cloudfront_response_headers_policy.security.id
+    condition     = one(aws_cloudfront_distribution.this.default_cache_behavior).response_headers_policy_id == "mock-security-headers"
     error_message = "Answers must carry the managed security headers."
+  }
+}
+
+run "asks_for_the_managed_security_headers" {
+  command = plan
+
+  assert {
+    condition     = data.aws_cloudfront_response_headers_policy.security.name == "Managed-SecurityHeadersPolicy"
+    error_message = "The headers policy must be the one AWS maintains."
   }
 }
 
