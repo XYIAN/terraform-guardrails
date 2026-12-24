@@ -23,7 +23,7 @@ test_refuses_a_weaker_storage_account if {
 		account := resource("azurerm_storage_account", {"after": object.union(private_account, weakness)})
 		count(terraform.deny) == 1 with input as plan([account])
 	}
-	count(terraform.deny) == 1 with input as plan([resource("azurerm_storage_account", {})])
+	count(terraform.deny) == 4 with input as plan([resource("azurerm_storage_account", {})])
 }
 
 test_refuses_a_key_vault_that_can_lose_keys if {

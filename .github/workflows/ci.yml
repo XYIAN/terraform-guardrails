@@ -24,7 +24,7 @@ jobs:
       - name: Show the mock plans
         if: ${{ !cancelled() }}
         run: |
-          for stack in aws/environments/*; do
+          for stack in */environments/*; do
             echo "### Mock plan for a new $stack"
             jq -rs '[.[].resource_changes[] | "- `\(.address)`: \(.change.actions | join(", "))"] | unique[]' \
               "build/plans/$stack"/*.json

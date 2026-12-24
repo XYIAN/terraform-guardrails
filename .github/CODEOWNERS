@@ -12,3 +12,5 @@
 # What decides who can do what in a cloud
 /aws/bootstrap/    @XYIAN
 /aws/modules/github-oidc-role/ @XYIAN
+/azure/bootstrap/ @XYIAN
+/azure/modules/github-identity/ @XYIAN
