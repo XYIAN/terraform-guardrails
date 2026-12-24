@@ -17,12 +17,15 @@
       "Bash(terraform output *)",
       "Bash(terraform show *)",
       "Bash(aws *)",
+      "Bash(az *)",
+      "Bash(azd *)",
       "Bash(gh workflow run *)",
       "Bash(gh workflow enable *)",
       "Bash(gh run rerun *)",
       "Bash(gh api *)",
       "Bash(gh pr merge *)",
       "Read(~/.aws/**)",
+      "Read(~/.azure/**)",
       "Read(**/*.tfstate)",
       "Read(**/*.tfstate.*)",
       "Read(**/*.tfvars)"
@@ -42,7 +45,13 @@
     "AWS_SESSION_TOKEN": "",
     "AWS_SHARED_CREDENTIALS_FILE": "/dev/null",
     "AWS_CONFIG_FILE": "/dev/null",
-    "AWS_EC2_METADATA_DISABLED": "true"
+    "AWS_EC2_METADATA_DISABLED": "true",
+    "ARM_USE_CLI": "false",
+    "AZURE_CONFIG_DIR": "/dev/null",
+    "ARM_CLIENT_ID": "",
+    "ARM_CLIENT_SECRET": "",
+    "ARM_ACCESS_KEY": "",
+    "ARM_SAS_TOKEN": ""
   },
   "hooks": {
     "PreToolUse": [

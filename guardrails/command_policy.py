@@ -6,6 +6,9 @@ from collections.abc import Iterator
 from pathlib import Path, PurePosixPath
 
 TERRAFORM_TOOLS = {"terraform", "tofu", "terragrunt"}
+CLOUD_TOOLS = {"aws", "az", "azd"}
+# These only read or move files, so a word after them is a path or a text and never a program.
+FILE_TOOLS = {"cat", "cd", "cp", "diff", "git", "grep", "head", "ls", "mkdir", "mv", "rg", "rm", "tail", "wc"}
 ALLOWED_TERRAFORM_COMMANDS = {"fmt", "init", "providers", "test", "validate", "version"}
 REFUSED_TEST_OPTIONS = ("-cloud-run", "-test-directory")
 REFUSED_GH_COMMANDS = {
@@ -19,8 +22,9 @@ GH_OPTIONS_WITH_VALUE = {"-R", "--repo", "--hostname"}
 
 SEPARATOR = re.compile(r"[();<>|&`\n]+")
 SUBSTITUTION = re.compile(r"\$\(|<\(|>\(|`")
-GUARDED_NAME = re.compile(r"\b(terraform|tofu|terragrunt|aws)\b")
-CONTAINER_IMAGE = re.compile(r"(^|/)(terraform|opentofu|terragrunt|aws-cli)(:[\w.-]+)?$")
+ASSIGNMENT = re.compile(r"\w+=")
+GUARDED_NAME = re.compile(r"\b(terraform|tofu|terragrunt|aws|az|azd)\b")
+CONTAINER_IMAGE = re.compile(r"(^|/)(terraform|opentofu|terragrunt|aws-cli|azure-cli)(:[\w.-]+)?$")
 
 
 def find_violation(command: str, project: Path) -> str | None:
@@ -51,9 +55,13 @@ def split_into_commands(command: str) -> Iterator[list[str]]:
 
 
 def check_words(words: list[str], project: Path) -> str | None:
+    program = next((word for word in words if not ASSIGNMENT.match(word)), "")
+    can_start_programs = program_name(program) not in FILE_TOOLS
     for index, word in enumerate(words):
         arguments = words[index + 1 :]
-        if violation := check_program(program_name(word), arguments, project):
+        if can_start_programs and (
+            violation := check_program(program_name(word), arguments, project)
+        ):
             return violation
         if is_nested_command(words, index) and (violation := find_violation(nested(word), project)):
             return violation
@@ -62,7 +70,7 @@ def check_words(words: list[str], project: Path) -> str | None:
 
 def program_name(word: str) -> str:
     if image := CONTAINER_IMAGE.search(word):
-        return {"opentofu": "tofu", "aws-cli": "aws"}.get(image[2], image[2])
+        return {"opentofu": "tofu", "aws-cli": "aws", "azure-cli": "az"}.get(image[2], image[2])
     return PurePosixPath(word).name
 
 
@@ -84,8 +92,8 @@ def nested(word: str) -> str:
 def check_program(program: str, arguments: list[str], project: Path) -> str | None:
     if program in TERRAFORM_TOOLS:
         return check_terraform(arguments, project)
-    if program == "aws" and arguments:
-        return "Agents do not use the AWS command line."
+    if program in CLOUD_TOOLS and arguments:
+        return f"Agents do not use '{program}'."
     if program == "gh":
         return check_gh(arguments)
     return None
@@ -107,23 +115,48 @@ def check_terraform(arguments: list[str], project: Path) -> str | None:
 def check_terraform_test(arguments: list[str], project: Path) -> str | None:
     if any(word.startswith(REFUSED_TEST_OPTIONS) for word in arguments):
         return "Agents may only run the tests in this project, on this machine."
-    for path in find_unmocked_tests(project):
-        return f"{path} does not mock AWS, so 'terraform test' could create real infrastructure."
+    for test_file in sorted(project.rglob("*.tftest.*")):
+        if ".terraform" in test_file.parts:
+            continue
+        if reason := find_reason_not_to_run(test_file):
+            return f"{test_file.relative_to(project)} could create real infrastructure: {reason}"
     return None
 
 
-def find_unmocked_tests(project: Path) -> list[Path]:
-    return [
-        path.relative_to(project)
-        for path in sorted(project.rglob("*.tftest.*"))
-        if ".terraform" not in path.parts and not uses_only_mocks(path.read_text())
-    ]
+def find_reason_not_to_run(test_file: Path) -> str | None:
+    content = test_file.read_text()
+    if re.search(r'^\s*provider\s+"', content, flags=re.MULTILINE):
+        return "it uses a real provider."
+    mocked = set(re.findall(r'^\s*mock_provider\s+"(\w+)"', content, flags=re.MULTILINE))
+    directory = test_file.parent.parent if test_file.parent.name == "tests" else test_file.parent
+    try:
+        missing = find_providers(directory, set()) - mocked
+    except UnreadableModuleError as error:
+        return f"the module '{error}' cannot be checked."
+    if missing:
+        return f"it does not mock {', '.join(sorted(missing))}."
+    return None
 
 
-def uses_only_mocks(test_file: str) -> bool:
-    has_mock = re.search(r'^\s*mock_provider\s+"aws"', test_file, flags=re.MULTILINE)
-    has_real = re.search(r'^\s*provider\s+"', test_file, flags=re.MULTILINE)
-    return has_mock is not None and has_real is None
+class UnreadableModuleError(Exception):
+    pass
+
+
+def find_providers(directory: Path, seen: set[Path]) -> set[str]:
+    """Lists the providers of a directory and of the local modules that it uses."""
+    directory = directory.resolve()
+    if directory in seen:
+        return set()
+    seen.add(directory)
+    code = "\n".join(path.read_text() for path in sorted(directory.glob("*.tf")))
+    providers = set(re.findall(r'^\s*(?:resource|data|ephemeral)\s+"([a-z0-9]+)_', code, re.MULTILINE))
+    providers |= set(re.findall(r'^\s*provider\s+"(\w+)"', code, re.MULTILINE))
+    for block in re.findall(r'^\s*module\s+"[^"]+"\s*\{(.*?)^\}', code, re.MULTILINE | re.DOTALL):
+        source = re.search(r'^\s*source\s*=\s*"([^"]+)"', block, re.MULTILINE)
+        if source is None or not source[1].startswith("."):
+            raise UnreadableModuleError(source[1] if source else "?")
+        providers |= find_providers(directory / source[1], seen)
+    return providers
 
 
 def check_gh(arguments: list[str]) -> str | None:
