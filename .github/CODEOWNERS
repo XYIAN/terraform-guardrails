@@ -1,0 +1,14 @@
+# The rules, and what enforces them
+/.claude/      @XYIAN
+/.github/      @XYIAN
+/guardrails/   @XYIAN
+/policy/       @XYIAN
+/scripts/      @XYIAN
+/AGENTS.md     @XYIAN
+/CLAUDE.md     @XYIAN
+/mise.toml     @XYIAN
+/.trivyignore.yaml @XYIAN
+
+# What decides who can do what in AWS
+/bootstrap/    @XYIAN
+/modules/github-oidc-role/ @XYIAN

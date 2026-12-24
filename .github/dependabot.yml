@@ -1,0 +1,16 @@
+version: 2
+updates:
+  - package-ecosystem: terraform
+    directories: [/bootstrap, /environments/dev, /environments/prod]
+    schedule:
+      interval: monthly
+    groups:
+      providers:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
