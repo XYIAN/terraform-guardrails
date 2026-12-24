@@ -15,7 +15,7 @@ NO_COLOR = "1"
 
 [tasks.check]
 description = "Run every check that needs no AWS account"
-depends = ["format", "guardrails", "test", "policy"]
+depends = ["format", "guardrails", "test", "policy", "lint", "scan"]
 
 [tasks.format]
 description = "Check the layout of all Terraform files"
@@ -33,3 +33,11 @@ run = "scripts/test-terraform.sh"
 description = "Check mock plans against the policies"
 wait_for = "test"
 run = "scripts/check-policies.sh"
+
+[tasks.lint]
+description = "Lint the Terraform code"
+run = "scripts/lint-terraform.sh"
+
+[tasks.scan]
+description = "Scan the Terraform code for insecure settings"
+run = "trivy config --exit-code 1 --skip-dirs policy/fixtures --skip-dirs '**/.terraform' ."
