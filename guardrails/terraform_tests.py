@@ -40,8 +40,8 @@ def find_problem(test_file: Path) -> str | None:
 
 
 def mocked_providers(code: str) -> set[str]:
-    names = re.findall(r'^\s*mock_provider\s+"?(\w+)', code, re.MULTILINE)
-    bodies = blocks(r'mock_provider\s+"?\w+"?', code)
+    names = re.findall(r'^\s*mock_provider\s+"?([\w-]+)', code, re.MULTILINE)
+    bodies = blocks(r'mock_provider\s+"?[\w-]+"?', code)
     # A mock with an alias leaves the default provider real.
     return {
         name
@@ -62,7 +62,7 @@ def find_providers(directory: Path, seen: set[Path]) -> set[str]:
     providers = set(
         re.findall(r'^\s*(?:resource|data|ephemeral)\s+"?([a-z0-9]+)_', code, re.MULTILINE)
     )
-    providers |= set(re.findall(r'^\s*provider\s+"?(\w+)', code, re.MULTILINE))
+    providers |= set(re.findall(r'^\s*provider\s+"?([\w-]+)', code, re.MULTILINE))
     for body in blocks(r'module\s+"?[\w-]+"?', code):
         providers |= find_providers(directory / local_source(body), seen)
     return providers

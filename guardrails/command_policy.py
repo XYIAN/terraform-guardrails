@@ -32,9 +32,7 @@ GH_OPTIONS_WITH_VALUE = {"-R", "--repo", "--hostname"}
 ASSIGNMENT = re.compile(r"\w+=")
 SHELL_KEYWORDS = {"!", "{", "}", "do", "elif", "else", "if", "then", "time", "until", "while"}
 GUARDED_NAME = re.compile(rf"\b({'|'.join(sorted(GUARDED_TOOLS))})\b")
-CONTAINER_IMAGE = re.compile(
-    r"(?:^|/)(terraform|opentofu|terragrunt|aws-cli|azure-cli)(?:[:@].*)?$", re.IGNORECASE
-)
+CONTAINER_IMAGE = re.compile(r"(?:^|/)(terraform|opentofu|terragrunt|aws-cli|azure-cli)([:@].*)?$")
 TOOL_IN_IMAGE = {"opentofu": "tofu", "aws-cli": "aws", "azure-cli": "az"}
 MAIN_BRANCH = re.compile(r"(^|[:+/])main$")
 
@@ -100,7 +98,7 @@ def skip_prefix(words: list[str]) -> list[str]:
 def program_name(word: str) -> str:
     """In lower case, because macOS starts `TERRAFORM` too."""
     if image := CONTAINER_IMAGE.search(word):
-        return TOOL_IN_IMAGE.get(image[1].lower(), image[1].lower())
+        return TOOL_IN_IMAGE.get(image[1], image[1])
     return PurePosixPath(word).name.lower()
 
 

@@ -86,6 +86,7 @@ class DisguisedCommandTest(unittest.TestCase):
             "bash <<< 'terraform apply'",
             "bash <<EOF\nterraform apply\nEOF",
             "cat <<EOF\n$(terraform apply)\nEOF",
+            "echo $(grep ')' notes.md; terraform apply)",
             "mise x -c 'terraform apply'",
             "bash -c -e 'terraform apply'",
             "env -S 'terraform apply'",
@@ -153,6 +154,13 @@ class OrdinaryCommandTest(unittest.TestCase):
             "echo 'never run terraform apply'",
             "git push -u origin feature",
             "cd aws/bootstrap && terraform test",
+            "terraform validate; echo $(grep ')' notes.md)",
+            "LC_ALL=C grep -rn terraform apply.yml",
+            "if grep terraform apply.yml; then ls; fi",
+            "gh -R XYIAN/terraform-guardrails pr view 1",
+            "gh workflow run --help",
+            "terraform \\\n  validate",
+            "terraform 2>log validate",
         ]:
             with self.subTest(command):
                 self.assertIsNone(find_violation(command, PROJECT))
@@ -247,6 +255,23 @@ class UnmockedTestFileTest(unittest.TestCase):
         self.violation('mock_provider "aws" {}\n')
         self.write("stack/more.tf.json", "{}")
         self.assertIsNotNone(find_violation("terraform test", self.project))
+
+    def test_refuses_a_test_file_in_json(self):
+        self.write("stack/main.tf", "")
+        self.write("stack/tests/example.tftest.json", "{}")
+        self.assertIsNotNone(find_violation("terraform test", self.project))
+
+    def test_tells_providers_with_similar_names_apart(self):
+        code = 'provider "google-beta" {}\nresource "google_project" "this" {}\n'
+        self.write("stack/main.tf", code)
+        google, beta = 'mock_provider "google" {}\n', 'mock_provider "google-beta" {}\n'
+        self.assertIsNotNone(self.violation(google))
+        self.assertIsNone(self.violation(google + beta))
+
+    def test_ignores_what_terraform_downloaded(self):
+        self.violation('mock_provider "aws" {}\n')
+        self.write("stack/.terraform/modules/x/tests/x.tftest.hcl", 'provider "aws" {}\n')
+        self.assertIsNone(find_violation("terraform test", self.project))
 
 
 class KnownGapTest(unittest.TestCase):
