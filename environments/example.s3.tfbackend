@@ -1,0 +1,6 @@
+# For a person who opens the state from their own computer. Copy to environments/<name>/ and fill
+# in the outputs of bootstrap. Git ignores the copy.
+bucket     = "guardrails-state-111111111111"
+key        = "dev/terraform.tfstate"
+region     = "us-west-2"
+kms_key_id = "arn:aws:kms:us-west-2:111111111111:key/00000000-0000-0000-0000-000000000000"
