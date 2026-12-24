@@ -17,7 +17,7 @@ misconfigurations:
     statement: Runners of GitHub create the key and have no fixed address. Every request needs an identity with a role.
   - id: AZU-0014
     paths: [azure/modules/customer-managed-key/main.tf]
-    statement: The key rotates every year. An end date would make the files unreadable if the rotation failed.
+    statement: The key rotates every year. An end date needs somebody who notices in time that a rotation failed.
   - id: AZU-0057
     paths: [azure/modules/private-storage/main.tf]
     statement: Nobody here would read the logs. A real system should send them to its own log workspace.

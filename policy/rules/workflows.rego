@@ -1,7 +1,16 @@
 # Rules for a GitHub workflow of this repository.
 package workflows
 
-long_lived_keys := {"aws-access-key-id", "aws-secret-access-key", "aws_access_key_id", "aws_secret_access_key"}
+long_lived_keys := {
+	"aws-access-key-id", "aws-secret-access-key", "aws_access_key_id", "aws_secret_access_key",
+	"arm_access_key", "arm_client_secret", "arm_sas_token", "client-secret", "creds",
+}
+
+approval_check := "scripts/check-approval.sh \"$CLOUD-$ENVIRONMENT\""
+
+open_state := "scripts/open-state.sh \"$CLOUD\" \"$ENVIRONMENT\""
+
+accepted_actions := {"actions/checkout", "actions/download-artifact", "actions/upload-artifact", "aws-actions/configure-aws-credentials", "jdx/mise-action"}
 
 deny contains "The workflow must limit its token with permissions." if not has_permissions
 
@@ -34,19 +43,41 @@ deny contains sprintf("%s: a job that changes infrastructure needs the job that 
 }
 
 follows_the_approval_check(job) if {
-	some step in input.jobs[job.needs].steps
-	startswith(step.run, "scripts/check-approval.sh ")
+	not "if" in object.keys(job)
+	input.env.CLOUD == "${{ inputs.cloud }}"
+	input.env.ENVIRONMENT == "${{ inputs.environment }}"
+	check := input.jobs[job.needs]
+	not check["continue-on-error"]
+	count({"CLOUD", "ENVIRONMENT"} & object.keys(object.get(check, "env", {}))) == 0
+	some step in check.steps
+	step.run == approval_check
+
+	# Any other key, such as if or continue-on-error, could make the check useless.
+	object.keys(step) - {"name", "run"} == set()
 }
 
 deny contains sprintf("%s: infrastructure only changes by applying the saved plan.", [name]) if {
 	some name in jobs_that_change_infrastructure
-	some script in changing_scripts(input.jobs[name])
-	not regex.match(`^terraform (-chdir=\S+ )?apply -input=false change\.tfplan\s*$`, script)
+	some step in input.jobs[name].steps
+	not is_accepted(step)
 }
+
+is_accepted(step) if step.run == open_state
+
+is_accepted(step) if regex.match(`^terraform (-chdir=\S+ )?apply -input=false change\.tfplan\s*$`, step.run)
+
+is_accepted(step) if split(step.uses, "@")[0] in accepted_actions
 
 jobs_that_change_infrastructure contains name if {
 	some name, job in input.jobs
 	count(changing_scripts(job)) > 0
+}
+
+# Such a job signs in with the identity that can change things, whatever its steps look like.
+jobs_that_change_infrastructure contains name if {
+	some name, job in input.jobs
+	can_get_cloud_credentials(job.permissions)
+	job.environment != sprintf("%s-plan", [approved_environment])
 }
 
 changing_scripts(job) := {step.run |
@@ -58,6 +89,12 @@ deny contains sprintf("%s: use a role for one run, not a long-lived key.", [key]
 	walk(input, [path, _])
 	key := path[count(path) - 1]
 	lower(key) in long_lived_keys
+}
+
+deny contains "The workflows of this repository use no secrets." if {
+	walk(input, [_, value])
+	is_string(value)
+	regex.match(`(?i)\bsecrets\s*[.\[]`, value)
 }
 
 deny contains sprintf("%s: name the full commit of the action.", [action]) if {

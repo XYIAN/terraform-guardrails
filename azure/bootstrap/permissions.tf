@@ -23,11 +23,26 @@ resource "azurerm_role_assignment" "plan" {
   principal_type       = "ServicePrincipal"
 }
 
+# The built-in role that can write files can also delete them, and the container with them.
+resource "azurerm_role_definition" "state_writer" {
+  name        = "${local.project}-state-writer"
+  scope       = local.subscription_id
+  description = "Reads, locks and writes a Terraform state. Deletes nothing."
+
+  permissions {
+    data_actions = [
+      "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/add/action",
+      "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/read",
+      "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/write",
+    ]
+  }
+}
+
 resource "azurerm_role_assignment" "state" {
   for_each = local.environments
 
   scope                = module.state_storage.container_ids[each.key]
-  role_definition_name = "Storage Blob Data Contributor"
+  role_definition_name = azurerm_role_definition.state_writer.name
   principal_id         = module.apply_identity[each.key].principal_id
   principal_type       = "ServicePrincipal"
 }
@@ -55,6 +70,7 @@ resource "azurerm_role_definition" "deployer" {
       "Microsoft.Network/virtualNetworks/write",
       "Microsoft.Storage/storageAccounts/blobServices/containers/write",
       "Microsoft.Storage/storageAccounts/blobServices/write",
+      "Microsoft.Storage/storageAccounts/managementPolicies/write",
       "Microsoft.Storage/storageAccounts/PrivateEndpointConnectionsApproval/action",
       "Microsoft.Storage/storageAccounts/write",
     ]

@@ -78,9 +78,15 @@ locals {
         resources = ["*"]
       },
       {
+        sid        = "ChangeOwnDistribution"
+        actions    = ["cloudfront:UpdateDistribution"]
+        resources  = [local.distribution_arns]
+        conditions = { StringEquals = { "aws:ResourceTag/Environment" = environment } }
+      },
+      {
         # A new distribution has no tag yet, so a missing tag passes and a wrong one does not.
-        sid       = "ChangeOwnDistribution"
-        actions   = ["cloudfront:TagResource", "cloudfront:UpdateDistribution"]
+        sid       = "TagOwnDistribution"
+        actions   = ["cloudfront:TagResource"]
         resources = [local.distribution_arns]
         conditions = {
           StringEqualsIfExists = {

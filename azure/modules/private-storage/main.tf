@@ -44,6 +44,27 @@ resource "azurerm_storage_account" "this" {
   }
 }
 
+# Azure counts the age of a version from when it was written, so this can remove a version soon after
+# it was replaced. The account still keeps what was removed for the whole retention time.
+resource "azurerm_storage_management_policy" "this" {
+  storage_account_id = azurerm_storage_account.this.id
+
+  rule {
+    name    = "remove-old-versions"
+    enabled = true
+
+    filters {
+      blob_types = ["blockBlob"]
+    }
+
+    actions {
+      version {
+        delete_after_days_since_creation = var.retention_days
+      }
+    }
+  }
+}
+
 resource "azurerm_storage_container" "this" {
   for_each = var.containers
 

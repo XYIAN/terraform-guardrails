@@ -1,7 +1,10 @@
 azurerm_federated_identity_credential.any_pull_request: GitHub must be trusted for one environment only.
+azurerm_role_assignment.admin: a role must stay inside one resource group.
 azurerm_role_assignment.admin: role_definition_id is not known yet.
 azurerm_role_assignment.admin: the role is not one that was read and accepted, and no condition limits it.
+azurerm_storage_account.open: the account must keep old versions and deleted files for a week or more.
 azurerm_storage_account.open: the account must refuse account keys.
 azurerm_storage_account.open: the account must refuse public files.
+azurerm_storage_account.open: the account must refuse requests from the internet.
 azurerm_storage_account.open: the account must require HTTPS.
 azurerm_storage_account.open: the account must require TLS 1.2.

@@ -4,6 +4,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+python3 -B -m guardrails.terraform_tests
 plans=build/plans
 rm -rf "$plans"
 mkdir -p "${TF_PLUGIN_CACHE_DIR:-build/plugin-cache}"

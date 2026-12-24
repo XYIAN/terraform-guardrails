@@ -49,7 +49,7 @@ variable "replication_type" {
 }
 
 variable "retention_days" {
-  description = "How long a deleted file or container can still be restored."
+  description = "How many days a deleted or replaced file can still be restored, at least."
   type        = number
   default     = 30
   nullable    = false

@@ -22,7 +22,7 @@ resource "azurerm_key_vault_key" "this" {
   key_opts     = ["wrapKey", "unwrapKey"]
   tags         = var.tags
 
-  # Without an end date: storage cannot read its data with a key that has ended.
+  # Without an end date, because nobody here would notice in time that a rotation failed.
   rotation_policy {
     automatic {
       time_after_creation = "P365D"

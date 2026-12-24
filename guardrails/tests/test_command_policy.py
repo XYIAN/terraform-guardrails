@@ -10,7 +10,7 @@ from pathlib import Path
 from guardrails.command_policy import find_violation
 
 PROJECT = Path(__file__).resolve().parents[2]
-TEST_SCRIPT = (PROJECT / "scripts/test-terraform.sh").read_text()
+SCRIPTS_WITH_TESTS = [PROJECT / "scripts/test-terraform.sh", PROJECT / "scripts/check-policies.sh"]
 
 
 def commands_under(heading: str) -> list[str]:
@@ -380,7 +380,9 @@ class UnmockedTestFileTest(unittest.TestCase):
 
     def test_script_checks_the_mocks_before_it_runs_the_tests(self):
         check = [sys.executable, "-B", "-m", "guardrails.terraform_tests"]
-        self.assertIn(" ".join(["python3", *check[1:]]) + "\n", TEST_SCRIPT.split("terraform ")[0])
+        for script in SCRIPTS_WITH_TESTS:
+            before = script.read_text().split("terraform ")[0]
+            self.assertIn("python3 -B -m guardrails.terraform_tests\n", before)
         self.write("stack/tests/example.tftest.hcl", 'run "plan" {}\n')
         (self.project / "guardrails").symlink_to(PROJECT / "guardrails")
         refused = subprocess.run(check, cwd=self.project, capture_output=True, text=True)
