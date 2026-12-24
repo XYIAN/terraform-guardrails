@@ -51,6 +51,11 @@ run "gives_the_apply_identity_no_way_to_delete" {
   }
 
   assert {
+    condition     = try(length(one(azurerm_role_definition.state_writer.permissions).actions), 0) == 0
+    error_message = "Whoever writes a state may not change the account that holds it."
+  }
+
+  assert {
     condition     = alltrue([for assignment in values(azurerm_role_assignment.state) : assignment.role_definition_name == azurerm_role_definition.state_writer.name])
     error_message = "The state must be written with the role that cannot delete."
   }
