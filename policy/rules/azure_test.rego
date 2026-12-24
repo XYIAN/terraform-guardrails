@@ -3,13 +3,15 @@ package terraform_test
 import data.terraform
 
 private_account := {
-	"blob_properties": [{"versioning_enabled": true, "delete_retention_policy": [{"days": 7}]}],
+	"blob_properties": [{"versioning_enabled": true, "delete_retention_policy": [{"days": 7}], "container_delete_retention_policy": [{"days": 7}]}],
 	"public_network_access": "Disabled",
 	"allow_nested_items_to_be_public": false,
 	"https_traffic_only_enabled": true,
 	"min_tls_version": "TLS1_2",
 	"shared_access_key_enabled": false,
 }
+
+blob_setting(change) := {"blob_properties": [object.union(private_account.blob_properties[0], change)]}
 
 test_allows_a_storage_account_without_keys_or_public_files if {
 	count(terraform.deny) == 0 with input as plan([resource("azurerm_storage_account", {"after": private_account})])
@@ -23,9 +25,12 @@ test_refuses_a_weaker_storage_account if {
 		{"shared_access_key_enabled": true},
 		{"public_network_access": "Enabled"},
 		{"blob_properties": []},
-		{"blob_properties": [{"versioning_enabled": false, "delete_retention_policy": [{"days": 7}]}]},
-		{"blob_properties": [{"versioning_enabled": true, "delete_retention_policy": []}]},
-		{"blob_properties": [{"versioning_enabled": true, "delete_retention_policy": [{"days": 1}]}]},
+		blob_setting({"versioning_enabled": false}),
+		blob_setting({"delete_retention_policy": []}),
+		blob_setting({"delete_retention_policy": [{"days": 1}]}),
+		blob_setting({"delete_retention_policy": [{"days": 7, "permanent_delete_enabled": true}]}),
+		blob_setting({"container_delete_retention_policy": []}),
+		blob_setting({"container_delete_retention_policy": [{"days": 1}]}),
 	] {
 		account := resource("azurerm_storage_account", {"after": object.union(private_account, weakness)})
 		count(terraform.deny) == 1 with input as plan([account])
@@ -79,26 +84,28 @@ test_allows_only_the_built_in_roles_that_were_read if {
 	}
 }
 
-test_refuses_a_custom_role_without_a_condition if {
-	id := "/subscriptions/s/providers/Microsoft.Authorization/roleDefinitions/r"
-	count(terraform.deny) == 1 with input as plan([assignment({"role_definition_id": id, "role_definition_name": null})])
-	count(terraform.deny) == 1 with input as plan([assignment({"role_definition_id": id, "condition": null})])
-	count(terraform.deny) == 0 with input as plan([assignment({"role_definition_id": id, "condition": limit})])
-}
-
-test_refuses_a_condition_that_only_looks_like_a_limit if {
+test_allows_the_role_that_can_give_roles_only_with_its_limit if {
+	deployer := {"role_definition_name": "guardrails-deployer"}
+	count(terraform.deny) == 0 with input as plan([assignment(object.union(deployer, {"condition": limit}))])
+	count(terraform.deny) == 1 with input as plan([assignment(deployer)])
 	every condition in [
+		null,
 		"x roleAssignments:RoleDefinitionId] x",
 		sprintf("%s OR true", [limit]),
 		replace(limit, "GuidEquals", "GuidNotEquals"),
 	] {
-		count(terraform.deny) == 1 with input as plan([assignment({"role_definition_id": "r", "condition": condition})])
+		count(terraform.deny) == 1 with input as plan([assignment(object.union(deployer, {"condition": condition}))])
 	}
 }
 
-test_refuses_the_widest_roles_even_with_the_limit if {
+test_refuses_any_other_role_even_with_the_limit if {
 	owner := "/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635"
-	every role in [{"role_definition_name": "Owner"}, {"role_definition_name": "Contributor"}, {"role_definition_id": owner}] {
+	every role in [
+		{"role_definition_name": "Owner"},
+		{"role_definition_name": "Key Vault Administrator"},
+		{"role_definition_id": owner},
+		{"role_definition_id": owner, "role_definition_name": null},
+	] {
 		count(terraform.deny) == 1 with input as plan([assignment(object.union(role, {"condition": limit}))])
 	}
 }
@@ -131,8 +138,11 @@ test_refuses_wider_trust_from_azure_in_github if {
 	}
 }
 
-test_reports_a_role_that_is_not_known_yet if {
-	unknown := resource("azurerm_role_assignment", {"after": {"condition": limit, "scope": group}, "after_unknown": {"role_definition_id": true}})
-	count(terraform.unchecked) == 1 with input as plan([unknown])
-	count(terraform.deny) == 0 with input as plan([unknown])
+test_reports_what_is_not_known_yet_about_an_accepted_role if {
+	reader := {"role_definition_name": "Reader"}
+	known := resource("azurerm_role_assignment", {"after": object.union(reader, {"scope": group}), "after_unknown": {"role_definition_id": true}})
+	count(terraform.unchecked) == 0 with input as plan([known])
+	anywhere := resource("azurerm_role_assignment", {"after": reader, "after_unknown": {"scope": true}})
+	count(terraform.unchecked) == 1 with input as plan([anywhere])
+	count(terraform.deny) == 0 with input as plan([anywhere])
 }

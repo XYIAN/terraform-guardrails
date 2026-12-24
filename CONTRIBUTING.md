@@ -19,6 +19,22 @@ AI agents follow [AGENTS.md](AGENTS.md) as well.
 Every test file must mock the provider of its cloud, with `mock_provider "aws"` or
 `mock_provider "azurerm"`. Without it, `terraform test` creates real infrastructure.
 
+## Secrets
+
+No secret belongs in this repository, and [Gitleaks](https://github.com/gitleaks/gitleaks) should find
+none in its history:
+
+```bash
+gitleaks git .
+```
+
+[.gitleaks.toml](.gitleaks.toml) accepts two exact values. They look like keys, but they are the ids of two
+roles that Azure has in every tenant: User Access Administrator and Key Vault Crypto Service Encryption
+User.
+[Microsoft publishes them](https://learn.microsoft.com/azure/role-based-access-control/built-in-roles).
+Add only exact values that anybody may know, and say here what they are. Do not add a path: Gitleaks then
+skips the whole file.
+
 ## Versions
 
 Dependabot proposes new versions of the providers and of the GitHub Actions. The tools in

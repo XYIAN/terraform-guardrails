@@ -112,8 +112,8 @@ terraform init
 terraform apply
 ```
 
-If it fails with an error about the key vault, wait some minutes and apply again: new roles take time
-to work.
+If it fails with an error about the key vault, or with "could not find role", wait some minutes and
+apply again: new roles take time to work.
 
 Copy [example.azurerm.tfbackend](example.azurerm.tfbackend) to `bootstrap.azurerm.tfbackend` in the same
 directory. Fill in the output, with `bootstrap` as the container. Then move the state as for AWS:
@@ -143,8 +143,16 @@ terraform -chdir=../environments/<name> init -backend-config=<name>.azurerm.tfba
 - For the branch, choose **Selected branches and tags** and add `main`.
 - Where there are reviewers, turn **Prevent self-review** on and **Allow administrators to bypass** off.
 
-The apply workflow stops if one of these rules is missing. GitHub offers required reviewers for private
-repositories only on its Enterprise plan.
+GitHub offers required reviewers for public repositories on every plan, and for private ones only on
+its Enterprise plan. Reviewers need access to the repository, and whoever starts a run cannot approve it,
+so you need two people.
+
+The apply workflow stops if one of these rules is missing. To check them yourself, sign in with `gh` and
+run this for each environment that has reviewers. It prints nothing if all is well:
+
+```bash
+scripts/check-approval.sh aws-dev
+```
 
 The repository that publishes the pages on AWS needs its own `dev` and `prod` environments, limited to
 its `main` branch. Nothing here can check that.

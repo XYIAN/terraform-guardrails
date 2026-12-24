@@ -48,5 +48,8 @@ that, through the [runbook](docs/runbook.md).
 | `gh repo edit --visibility public` | Changes the settings of the repository |
 | `git push origin main` | A person decides what reaches `main` |
 
+Run `terraform test` on its own, or after `cd`, `terraform init` or `terraform fmt`. Its output may go to
+`grep`, `head`, `tail` or a `.log` file.
+
 Every other `terraform` and `gh` command is refused too, unless
 [command_policy.py](guardrails/command_policy.py) lists it.

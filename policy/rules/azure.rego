@@ -10,13 +10,8 @@ accepted_roles := {
 	"guardrails-state-writer",
 }
 
-# Owner, Contributor, User Access Administrator, and Role Based Access Control Administrator.
-widest_roles := {
-	"Owner", "8e3af657-a8ff-443c-a75c-2fe8c4bcb635",
-	"Contributor", "b24988ac-6180-42a0-ab88-20f7382dd24c",
-	"User Access Administrator", "18d7d88d-d35e-4fb5-a5c3-7773c20a72d9",
-	"Role Based Access Control Administrator", "f58310d9-a9f6-439a-9e8d-f62e7b41a168",
-}
+# This role can give other roles, so it needs the condition below.
+limited_role := "guardrails-deployer"
 
 # Runners of GitHub must reach the state, and have no fixed address.
 open_accounts := {"module.state_storage.azurerm_storage_account.this"}
@@ -67,8 +62,11 @@ deny contains sprintf("%s: the account must keep old versions and deleted files 
 keeps_old_files(account) if {
 	some files in account.blob_properties
 	files.versioning_enabled == true
-	some policy in files.delete_retention_policy
-	policy.days >= 7
+	some for_files in files.delete_retention_policy
+	for_files.days >= 7
+	object.get(for_files, "permanent_delete_enabled", false) != true
+	some for_containers in files.container_delete_retention_policy
+	for_containers.days >= 7
 }
 
 deny contains sprintf("%s: the vault needs %s.", [vault.address, setting]) if {
@@ -88,7 +86,7 @@ deny contains sprintf("%s: a role must name what it allows. Only */read may be w
 	not action == "*/read"
 }
 
-deny contains sprintf("%s: the role is not one that was read and accepted, and no condition limits it.", [assignment.address]) if {
+deny contains sprintf("%s: the role is not one that was read and accepted by name, or it lacks its condition.", [assignment.address]) if {
 	some assignment in written
 	assignment.type == "azurerm_role_assignment"
 	not object.get(assignment.change.after, "role_definition_name", "") in accepted_roles
@@ -113,16 +111,11 @@ trusts_one_github_environment(credential) if {
 	regex.match(`^repo:[^:*]+:environment:[A-Za-z0-9-]+$`, credential.subject)
 }
 
-unchecked contains sprintf("%s: %s is not known yet.", [change.address, attribute]) if {
+unchecked contains sprintf("%s: scope is not known yet.", [change.address]) if {
 	some change in changes
 	change.type == "azurerm_role_assignment"
-	some attribute in ["role_definition_id", "scope"]
-	change.change.after_unknown[attribute] == true
-	not known_role(change, attribute)
+	change.change.after_unknown.scope == true
 }
-
-# With a built-in role, Azure fills in the id after the change.
-known_role(change, "role_definition_id") if change.change.after.role_definition_name in accepted_roles
 
 unchecked contains sprintf("%s: permissions are not known yet.", [change.address]) if {
 	some change in changes
@@ -136,15 +129,8 @@ only_condition := `((!(ActionMatches{'Microsoft.Authorization/roleAssignments/wr
 	AND @Request[Microsoft.Authorization/roleAssignments:PrincipalType] ForAnyOfAnyValues:StringEqualsIgnoreCase {'ServicePrincipal'}))`
 
 limits_roles(assignment) if {
+	assignment.role_definition_name == limited_role
 	without_spaces(assignment.condition) == without_spaces(only_condition)
-	not is_widest(assignment)
 }
 
 without_spaces(text) := regex.replace(text, `\s`, "")
-
-is_widest(assignment) if assignment.role_definition_name in widest_roles
-
-is_widest(assignment) if {
-	parts := split(lower(assignment.role_definition_id), "/")
-	parts[count(parts) - 1] in widest_roles
-}
