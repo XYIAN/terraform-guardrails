@@ -15,6 +15,6 @@ approves that exact plan before it is applied.
 
 ## Consequences
 
-- Code that nobody reviewed never gets AWS credentials.
+- Code that nobody reviewed never gets cloud credentials.
 - A reviewer sees the real plan after the merge, not before. If it is wrong, they reject it and correct
   the code. `main` can then briefly describe something that was not applied.

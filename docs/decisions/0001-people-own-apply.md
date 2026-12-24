@@ -9,14 +9,14 @@ data or open access, and an agent can be misled by text that it reads.
 
 ## Decision
 
-Agents may do everything up to the pull request. Changes to AWS happen only in the apply workflow,
-after a person who did not start the run approves the plan. Agents get no AWS credentials, not even to
+Agents may do everything up to the pull request. Changes to a cloud happen only in the apply workflow,
+after a person who did not start the run approves the plan. Agents get no cloud credentials, not even to
 read.
 
 ## Consequences
 
 - A change takes at least two people, also for `dev`.
-- An agent cannot see what is really in AWS, so a person must describe problems that only show there.
+- An agent cannot see what is really in the cloud, so a person must describe problems that only show there.
 - The rules for agents can stay simple, because the boundary does not depend on them.
 
 ## Not chosen

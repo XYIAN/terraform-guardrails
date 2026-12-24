@@ -11,22 +11,22 @@ AI agents follow [AGENTS.md](AGENTS.md) as well.
 
 | You change | Test it in |
 |---|---|
-| A module | `modules/<name>/tests` |
-| What an environment contains | `environments/<name>/tests` |
+| A module | `<cloud>/modules/<name>/tests` |
+| What an environment contains | `<cloud>/environments/<name>/tests` |
 | A rule for every plan or workflow | `policy/rules/*_test.rego` |
 | What an agent may run | `AGENTS.md` first, then `guardrails/tests` |
 
-Every test file must have `mock_provider "aws"`. Without it, `terraform test` creates real
-infrastructure.
+Every test file must mock the provider of its cloud, with `mock_provider "aws"` or
+`mock_provider "azurerm"`. Without it, `terraform test` creates real infrastructure.
 
 ## Versions
 
-Dependabot proposes new versions of the AWS provider and of the GitHub Actions. The tools in
+Dependabot proposes new versions of the providers and of the GitHub Actions. The tools in
 `mise.toml` are raised by hand. After you change a provider version yourself, add the checksums for
 every platform:
 
 ```bash
-terraform -chdir=environments/dev providers lock -platform=linux_amd64 -platform=linux_arm64 -platform=darwin_arm64
+terraform -chdir=aws/environments/dev providers lock -platform=linux_amd64 -platform=linux_arm64 -platform=darwin_arm64
 ```
 
-Repeat that for `environments/prod` and `bootstrap`.
+Repeat that for the other directories that have a `.terraform.lock.hcl`.

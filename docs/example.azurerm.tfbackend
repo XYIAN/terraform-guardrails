@@ -1,0 +1,5 @@
+# For a person who opens the state from their own computer. Copy to azure/environments/<name>/ and
+# fill in the output of azure/bootstrap. Git ignores the copy.
+storage_account_name = "guardrailsstate000000"
+container_name       = "dev"
+key                  = "terraform.tfstate"

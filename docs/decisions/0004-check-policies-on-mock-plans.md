@@ -4,7 +4,7 @@
 
 ## Context
 
-Policies need a plan, and `terraform plan` needs AWS credentials. Pull requests can contain code from
+Policies need a plan, and `terraform plan` needs cloud credentials. Pull requests can contain code from
 anybody, including an agent, so they must not get credentials.
 
 ## Decision
@@ -18,9 +18,9 @@ source, because a mock provider makes up the result of a data source.
 
 ## Consequences
 
-- A policy can fail before anybody has an AWS account.
+- A policy can fail before anybody has a cloud account.
 - Terraform does not document the plan inside the test output, so an update can break this. The check
   fails if it finds no plan, and the Terraform version is pinned.
 - A mock plan always starts from nothing. It cannot show that a change would replace something.
-- An [insecure example](../../policy/fixtures/insecure) must be refused on every run, so a policy that
+- An [insecure example](../../policy/fixtures) for each cloud must be refused on every run, so a policy that
   stops working does not go unnoticed.

@@ -1,4 +1,4 @@
-## What changes in AWS
+## What changes in the cloud
 
 <!-- "Nothing" is a good answer. Name anything that would be replaced or deleted. -->
 

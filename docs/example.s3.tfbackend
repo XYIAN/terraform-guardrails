@@ -1,4 +1,4 @@
-# For a person who opens the state from their own computer. Copy to environments/<name>/ and fill
+# For a person who opens the state from their own computer. Copy to aws/environments/<name>/ and fill
 # in the outputs of bootstrap. Git ignores the copy.
 bucket     = "guardrails-state-111111111111"
 key        = "dev/terraform.tfstate"
