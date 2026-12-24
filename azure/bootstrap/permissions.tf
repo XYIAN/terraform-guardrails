@@ -88,10 +88,10 @@ resource "azurerm_role_definition" "deployer" {
 resource "azurerm_role_assignment" "deployer" {
   for_each = local.environments
 
-  scope              = azurerm_resource_group.environment[each.key].id
-  role_definition_id = azurerm_role_definition.deployer.role_definition_resource_id
-  principal_id       = module.apply_identity[each.key].principal_id
-  principal_type     = "ServicePrincipal"
+  scope                = azurerm_resource_group.environment[each.key].id
+  role_definition_name = azurerm_role_definition.deployer.name
+  principal_id         = module.apply_identity[each.key].principal_id
+  principal_type       = "ServicePrincipal"
 
   # Whoever can give roles can give themselves any role. This leaves the two that a document store
   # needs.
