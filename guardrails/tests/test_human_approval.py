@@ -1,4 +1,7 @@
 import copy
+import json
+import subprocess
+import sys
 import unittest
 
 from guardrails.human_approval import find_gaps
@@ -48,3 +51,18 @@ class FindGapsTest(unittest.TestCase):
 
     def test_treats_missing_information_as_a_gap(self):
         self.assertEqual(len(find_gaps({"name": "prod"})), 3)
+
+
+class CommandLineTest(unittest.TestCase):
+    """The apply workflow only sees the exit code."""
+
+    def exit_code(self, answer: str) -> int:
+        command = [sys.executable, "-B", "-m", "guardrails.human_approval"]
+        return subprocess.run(command, input=answer, text=True, capture_output=True).returncode
+
+    def test_succeeds_only_for_a_protected_environment(self):
+        self.assertEqual(self.exit_code(json.dumps(PROTECTED)), 0)
+        self.assertNotEqual(self.exit_code(json.dumps({"name": "prod"})), 0)
+
+    def test_fails_when_github_gave_no_answer(self):
+        self.assertNotEqual(self.exit_code(""), 0)
