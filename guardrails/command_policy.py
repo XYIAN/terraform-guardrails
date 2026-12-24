@@ -12,24 +12,18 @@ from guardrails.terraform_tests import find_unsafe_test
 TERRAFORM_TOOLS = {"terraform", "tofu", "terragrunt"}
 CLOUD_TOOLS = {"aws", "az", "azd"}
 GUARDED_TOOLS = TERRAFORM_TOOLS | CLOUD_TOOLS | {"gh"}
-SHELLS = {"bash", "dash", "fish", "ksh", "sh", "zsh", "eval", "source", "."}
+SHELLS = {"bash", "dash", "fish", "ksh", "sh", "zsh"}
 # These treat their arguments as text or paths and never start them.
 TEXT_TOOLS = {
     "cat", "cp", "diff", "echo", "grep", "head", "ls", "mkdir", "mv", "printf", "rg", "rm", "sed",
     "tail", "touch", "wc",
 }  # fmt: skip
-# These start the program that their arguments name.
-LAUNCHERS = {
-    "builtin", "caffeinate", "command", "docker", "doas", "env", "exec", "find", "git", "mise",
-    "nice", "nohup", "parallel", "podman", "setsid", "stdbuf", "sudo", "time", "timeout", "watch",
-    "xargs",
+# These take paths. For every other program, a guarded name in the arguments counts as its use.
+PATH_TOOLS = {
+    "[", "[[", "brew", "code", "du", "for", "tar", "test", "tree", "trivy", "type", "which",
 }  # fmt: skip
 GIT_LAUNCHERS = {"bisect", "filter-branch", "rebase", "submodule"}
 
-REFUSED_TERRAFORM_COMMANDS = {
-    "apply", "console", "destroy", "force-unlock", "import", "login", "output", "plan", "refresh",
-    "show", "state", "taint", "untaint", "workspace",
-}  # fmt: skip
 ALLOWED_TERRAFORM_COMMANDS = {"fmt", "init", "providers", "test", "validate", "version"}
 ALLOWED_GH_COMMANDS = {
     "auth": {"status"},
@@ -42,15 +36,20 @@ ALLOWED_GH_COMMANDS = {
     "search": {"code", "commits", "issues", "prs", "repos"},
     "workflow": {"list", "view"},
 }
-GH_OPTIONS_WITH_VALUE = {"-R", "--repo", "--hostname"}
+GIT_OPTIONS_WITH_VALUE = {
+    "-C", "-c", "--config-env", "--exec-path", "--git-dir", "--namespace", "--work-tree",
+}  # fmt: skip
 
-ASSIGNMENT = re.compile(r"\w+=")
+ASSIGNMENT = re.compile(r"\w+\+?=")
 SHELL_KEYWORDS = {"!", "{", "}", "do", "elif", "else", "if", "then", "time", "until", "while"}
 GUARDED_NAME = re.compile(rf"\b({'|'.join(sorted(GUARDED_TOOLS))})\b")
 CONTAINER_IMAGE = re.compile(r"(?:^|/)(terraform|opentofu|terragrunt|aws-cli|azure-cli)([:@].*)?$")
 TOOL_IN_IMAGE = {"opentofu": "tofu", "aws-cli": "aws", "azure-cli": "az"}
-CLOUD_SETTING = re.compile(r"(AWS|ARM|AZURE|TF_CLI)_\w+=")
-PUSHES_MAIN = re.compile(r"(^|[:+])(refs/heads/)?main$|\*$|^\+?:$|^--(all|branches|mirror)$")
+CLOUD_SETTING = re.compile(r"(AWS|ARM|AZURE|TF_CLI)_\w+(\+?=.*)?$", re.DOTALL)
+PUSHES_MAIN = re.compile(
+    r"(^|[:+])(refs/)?(heads/)?main$|\*$|^\+?:$|^--(all|branches|mirror)$"
+)
+CANNOT_CHANGE_CODE = re.compile(r"\d$|/dev/null$|[\w./-]+\.(log|txt)$")
 
 
 @dataclass(frozen=True)
@@ -68,7 +67,7 @@ class Place:
     def is_inside_project(self) -> bool:
         project = self.project.resolve()
         return all(
-            path.resolve().is_relative_to(project) and not re.search(r"[$~]", str(path))
+            path.resolve().is_relative_to(project) and not re.search(r"[$~]|\.terraform", str(path))
             for path in self.directories
         )
 
@@ -81,15 +80,15 @@ def find_violation(command: str, project: Path, directory: Path | None = None) -
 def check_code(command: str, place: Place) -> str | None:
     try:
         script = parse(command)
+        commands = [skip_prefix(words) for words in script.commands]
+        code = list(script.substitutions)
+        if any(reads_code_from_somewhere_else(words) for words in commands):
+            code += texts(script)
     except ValueError:
         if GUARDED_NAME.search(command):
             return "The command cannot be parsed, so it cannot be checked."
         return None
 
-    code = list(script.substitutions)
-    commands = [skip_prefix(words) for words in script.commands]
-    if any(starts_a_shell(words) for words in commands):
-        code += texts(script)
     for part in code:
         if len(part) < len(command) and (violation := check_code(part, place)):
             return violation
@@ -106,8 +105,17 @@ def check_code(command: str, place: Place) -> str | None:
     return None
 
 
-def starts_a_shell(words: list[str]) -> bool:
-    return not is_text_only(words) and any(program_name(word) in SHELLS for word in words)
+def reads_code_from_somewhere_else(words: list[str]) -> bool:
+    """Whether a command starts a shell that runs more than the file or text it names."""
+    if words and words[0] in {".", "eval", "source"}:
+        arguments = words[1:]
+    elif is_text_only(words) or not SHELLS & set(map(program_name, words)):
+        return False
+    else:
+        start = next(i for i, word in enumerate(words) if program_name(word) in SHELLS)
+        arguments = words[start + 1 :]
+    named = [word for word in arguments if not word.startswith("-")]
+    return not named or "-s" in arguments or any(re.search(r"\$|^/dev/", word) for word in named)
 
 
 def texts(script: Script) -> list[str]:
@@ -119,20 +127,24 @@ def texts(script: Script) -> list[str]:
 
 
 def runs_only_a_test(script: Script) -> bool:
-    if script.substitutions:
+    if script.substitutions or not all(map(CANNOT_CHANGE_CODE.match, script.outputs)):
         return False
     steps = "".join(kind_of_step(words) for words in script.commands if words)
     return re.fullmatch("[cs]*tf*", steps) is not None
 
 
 def kind_of_step(words: list[str]) -> str:
+    while words[0] == "time" or words[0].startswith("TF_LOG="):
+        words = words[1:] or [""]
     if words[0] == "cd" and len(words) == 2 and not words[1].startswith("-"):
         return "c"
-    if words[0] in {"grep", "head", "tail"}:
+    if words[0] in {"cat", "echo", "grep", "head", "jq", "tail", "wc"}:
+        return "f"
+    if words[0] == "tee" and all(map(CANNOT_CHANGE_CODE.match, words[1:])):
         return "f"
     if program_name(words[0]) in TERRAFORM_TOOLS:
         command = next((word for word in words[1:] if not word.startswith("-")), "")
-        return {"init": "s", "validate": "s", "test": "t"}.get(command, "?")
+        return {"fmt": "s", "init": "s", "validate": "s", "test": "t"}.get(command, "?")
     return "?"
 
 
@@ -160,12 +172,15 @@ def check_command(words: list[str], place: Place) -> str | None:
         return violation
     if is_text_only(words):
         return None
+    if program == "find":
+        start = next(i for i, word in enumerate(arguments) if word.startswith(("-exec", "-ok")))
+        arguments = arguments[start:]
     if program == "xargs":
         arguments = [*arguments, UNKNOWN]
     for index, word in enumerate(arguments):
         name = program_name(word)
         rest = arguments[index + 1 :]
-        if name in GUARDED_TOOLS and (program in LAUNCHERS or is_refused_by_name(name, rest)):
+        if name in GUARDED_TOOLS and program not in PATH_TOOLS:
             if violation := check_guarded_tool(name, rest, place):
                 return violation
         if GUARDED_NAME.search(word) and re.search(r"\s", word):
@@ -190,14 +205,9 @@ def is_text_only(words: list[str]) -> bool:
     return program in TEXT_TOOLS | {"gh"}
 
 
-def is_refused_by_name(program: str, arguments: list[str]) -> bool:
-    """For a program that this file does not know: does what follows look like a use of the tool?"""
-    return program in TERRAFORM_TOOLS and bool(REFUSED_TERRAFORM_COMMANDS & set(arguments))
-
-
 def check_text(text: str, place: Place) -> str | None:
     """Checks an argument that may be shell code, or code in another language that contains it."""
-    parts = [text, *re.findall(r"[\"']([^\"']+)[\"']", text)]
+    parts = [text, text.partition("=")[2], *re.findall(r"[\"']([^\"']+)[\"']", text)]
     violations = (check_code(part, place) for part in parts)
     return next(filter(None, violations), None)
 
@@ -219,9 +229,13 @@ def check_terraform(arguments: list[str], place: Place) -> str | None:
     command = words[0]
     if command not in ALLOWED_TERRAFORM_COMMANDS:
         return f"Agents may not run 'terraform {command}'."
+    if command != "fmt" and UNKNOWN in arguments:
+        return f"The arguments of 'terraform {command}' cannot be checked."
     if command == "providers" and words[1:2] != ["lock"]:
         return "Agents may only run 'terraform providers lock'."
     if command == "init":
+        if any(word.startswith("-from-module") for word in arguments):
+            return "Agents may not run 'terraform init' with -from-module."
         backend = {word for word in arguments if re.match(r"-backend(=|$)", word)}
         if backend != {"-backend=false"}:
             return "Agents may only run 'terraform init' with -backend=false."
@@ -244,27 +258,34 @@ def check_terraform_test(arguments: list[str], place: Place) -> str | None:
 
 
 def check_gh(arguments: list[str]) -> str | None:
-    words: list[str] = []
-    previous = ""
-    for argument in arguments:
-        if not argument.startswith("-") and previous not in GH_OPTIONS_WITH_VALUE:
-            words.append(argument)
-        previous = argument
-    if not words or "--help" in arguments:
+    if arguments[-1:] == ["--help"] and not any(word.startswith("-") for word in arguments[:-1]):
         return None
-    if {"--show-token", "-t"} & set(arguments) and words[0] == "auth":
-        return "Agents may not read the token of 'gh'."
-    group, command = [*words, ""][:2]
+    arguments = skip_repository(arguments)
+    if not arguments or arguments[0] in {"--version", "help", "version"}:
+        return None
+    group, rest = arguments[0], skip_repository(arguments[1:])
+    # An option in front of the command can hide which command it is.
+    command = rest[0] if rest else ""
+    if group == "auth" and rest[1:] and not re.fullmatch(r"--hostname[ =]\S+", " ".join(rest[1:])):
+        return "Agents may run 'gh auth status' without options, because one shows the token."
     if command in ALLOWED_GH_COMMANDS.get(group, set()):
         return None
     return f"Agents may not run 'gh {group} {command}'."
+
+
+def skip_repository(arguments: list[str]) -> list[str]:
+    if arguments[:1] in (["-R"], ["--repo"]):
+        return arguments[2:]
+    if arguments and arguments[0].startswith("--repo="):
+        return arguments[1:]
+    return arguments
 
 
 def git_command(arguments: list[str]) -> list[str]:
     """Skips the options of git itself, such as `-C <path>`."""
     previous = ""
     for index, word in enumerate(arguments):
-        if not word.startswith("-") and previous not in {"-C", "-c"}:
+        if not word.startswith("-") and previous not in GIT_OPTIONS_WITH_VALUE:
             return arguments[index:]
         previous = word
     return []

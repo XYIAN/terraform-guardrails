@@ -6,7 +6,6 @@ import re
 import sys
 from pathlib import Path
 
-
 PROVIDER = r'provider\s+"?[\w-]+"?'
 TEXT_OR_COMMENT = re.compile(r"\"|/\*|(?:#|//)[^\n]*|<<-?\s*([\w-]+)")
 
@@ -16,7 +15,8 @@ class UnreadableCodeError(Exception):
 
 
 def find_unsafe_test(project: Path) -> str | None:
-    for test_file in sorted(project.rglob("*.tftest.*")):
+    test_files = [*project.rglob("*.tftest.*"), *project.rglob("*.tofutest.*")]
+    for test_file in sorted(test_files):
         if ".terraform" in test_file.parts:
             continue
         try:
@@ -36,6 +36,8 @@ def find_problem(test_file: Path) -> str | None:
     refuse_unusual_code(code, test_file.name)
     if re.search(r'^\s*provider\s+"?\w', code, re.MULTILINE):
         return "it uses a real provider"
+    if re.search(r'^\s*backend\s+"?\w', code, re.MULTILINE):
+        return "it writes a state to a backend"
     directory = test_file.parent.parent if test_file.parent.name == "tests" else test_file.parent
     seen: set[Path] = set()
     providers = find_providers(directory, seen)
@@ -62,25 +64,27 @@ def find_providers(directory: Path, seen: set[Path]) -> set[str]:
     if directory in seen:
         return set()
     seen.add(directory)
-    if any(directory.glob("*.tf.json")):
-        raise UnreadableCodeError(f"the JSON in {directory.name}")
+    if any(directory.glob("*.tf.json")) or any(directory.glob("*.tofu*")):
+        raise UnreadableCodeError(f"the JSON or OpenTofu code in {directory.name}")
     code = "\n".join(map(read_code, sorted(directory.glob("*.tf"))))
     refuse_unusual_code(code, directory.name)
     if any(re.search(r"^\s*alias\s*=", body, re.MULTILINE) for body in blocks(PROVIDER, code)):
         raise UnreadableCodeError(f"the provider with an alias in {directory.name}")
+    # The only resource of Terraform itself reaches nothing. Its data source reads a real state.
+    code = re.sub(r'^\s*resource\s+"?terraform_data\b', "", code, flags=re.MULTILINE)
     providers = set(
         re.findall(r'^\s*(?:resource|data|ephemeral|action)\s+"?([a-z0-9]+)_', code, re.MULTILINE)
     )
     providers |= set(re.findall(r'^\s*provider\s+"?([\w-]+)', code, re.MULTILINE))
     for body in blocks(r'module\s+"?[\w-]+"?', code):
         providers |= find_providers(directory / local_source(body), seen)
-    return providers - {"terraform"}
+    return providers
 
 
 def refuse_unusual_code(code: str, name: str) -> None:
     """These could reach a real provider or start a program, so a person must run such tests."""
     for pattern, what in {
-        r"^\s*providers?\s*=": "the choice of a provider",
+        r"(^|[\s{,])providers?\s*=(?!=)": "the choice of a provider",
         r'^\s*provisioner\s+"?\w': "the provisioner",
     }.items():
         if re.search(pattern, code, re.MULTILINE):
@@ -114,7 +118,8 @@ def read_code(path: Path) -> str:
         position = token.end()
         if token[0] == '"':
             position = end_of_text(code, position)
-            kept.append(re.sub(r"[{}\n]", "", code[token.start() : position]))
+            # Terraform needs no space before a text, but the patterns in this file do.
+            kept.append(" " + re.sub(r"[{}\n]", "", code[token.start() : position]))
         elif token[0].startswith("<<"):
             end = re.compile(rf"^[ \t]*{re.escape(token[1])}[ \t]*$", re.MULTILINE)
             last_line = end.search(code, position)
@@ -135,6 +140,8 @@ def end_of_text(code: str, position: int) -> int:
     while position < len(code):
         if code[position] == "\\" and not depth:
             position += 1
+        elif code.startswith(("$${", "%%{"), position) and not depth:
+            position += 2
         elif code.startswith(("${", "%{"), position) and not depth:
             depth, position = 1, position + 1
         elif code[position] == '"':

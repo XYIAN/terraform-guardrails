@@ -119,6 +119,11 @@ class DisguisedCommandTest(unittest.TestCase):
             "aws-vault exec admin -- terraform init",
             "function go { terraform apply; }; go",
             "coproc terraform apply",
+            'cat "2"<<EOF\n$(terraform apply)\nEOF',
+            "git rebase --exec='terraform apply' HEAD~1",
+            "echo -backend=true | xargs terraform init -backend=false",
+            "echo terraform apply | bash -s x",
+            "echo terraform apply | bash /dev/stdin",
             "echo $'\\x9'; terra\"\"form apply",
             "# note \\\nterraform apply",
             "cat <<'EOF'\nfoo \\\nEOF\nterraform apply",
@@ -235,7 +240,7 @@ class OrdinaryCommandTest(unittest.TestCase):
             "gh workflow run --help",
             "terraform \\\n  validate",
             "terraform 2>log validate",
-            "git commit -m \"$(cat <<'EOF'\ndon't break terraform\nor run `terraform apply`\nEOF\n)\"",
+            "git commit -m \"$(cat <<'EOF'\ndon't break\nor run `terraform apply`\nEOF\n)\"",
             "gh pr edit --body \"$(cat <<'EOF'\n1) It's `aws s3 ls`\nEOF\n)\"",
             "tree aws azure",
             "du -sh aws azure",
@@ -258,6 +263,9 @@ class OrdinaryCommandTest(unittest.TestCase):
             "echo $'\\x9'; terraform validate",
             "gh auth status --hostname github.com",
             "[ -d aws -a -d azure ]",
+            "git commit -m 'explain terraform apply' && bash scripts/lint-terraform.sh",
+            "gh --version",
+            "gh help",
             "echo $((1 << 2))\nls",
         ]:
             with self.subTest(command):
@@ -349,6 +357,10 @@ class UnmockedTestFileTest(unittest.TestCase):
         run = 'run "setup" {\n  module {\n    source = "../setup"\n  }\n}\n'
         self.assertIsNotNone(self.violation(f'mock_provider "aws" {{}}\n{run}'))
 
+    def test_refuses_a_test_that_writes_a_real_state(self):
+        run = 'run "x" {\n  backend "s3" {}\n}\n'
+        self.assertIsNotNone(self.violation(f'mock_provider "aws" {{}}\n{run}'))
+
     def test_refuses_json_that_it_does_not_read(self):
         self.violation('mock_provider "aws" {}\n')
         self.write("stack/more.tf.json", "{}")
@@ -383,6 +395,7 @@ class UnmockedTestFileTest(unittest.TestCase):
             "cd; terraform test",
             "terraform test | tail /tmp/other.hcl > stack/tests/a.tftest.hcl",
             "terraform test | tail /tmp/other.hcl >> stack/main.tf",
+            "terraform test | tee stack/main.tf",
             "cd new && terraform init -backend=false -from-module=/tmp/x && terraform test",
             "cd stack/.terraform/x && terraform test",
             "command cd /tmp; terraform test",
@@ -405,6 +418,7 @@ class UnmockedTestFileTest(unittest.TestCase):
             "terraform -chdir=stack test > test.log 2>&1",
             "terraform -chdir=stack test 2>/dev/null",
             "time terraform -chdir=stack test",
+            "terraform -chdir=stack test | tee test.log",
             "TF_LOG=debug terraform -chdir=stack test",
         ]:
             with self.subTest(command):
@@ -444,7 +458,8 @@ class UnmockedTestFileTest(unittest.TestCase):
             with self.subTest(test_file):
                 self.assertIsNotNone(self.violation(test_file))
         self.write("stack/main.tf", 'resource "terraform_data" "x" {}\n')
-        self.assertIsNone(self.violation('variables {\n  a = "https://x # { $${ %%{"\n  b = "%{if true}"}"%{endif}"\n}\n'))
+        texts = '  a = "https://x # { $${ %%{"\n  b = "%{if true}"}"%{endif}"\n'
+        self.assertIsNone(self.violation(f"variables {{\n{texts}}}\n"))
 
     def test_script_checks_the_mocks_before_it_runs_the_tests(self):
         check = [sys.executable, "-B", "-m", "guardrails.terraform_tests"]
