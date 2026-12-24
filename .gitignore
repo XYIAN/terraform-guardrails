@@ -4,7 +4,7 @@
 *.tfplan
 *.tfvars
 *.tfbackend
-!environments/example.s3.tfbackend
+!docs/example.s3.tfbackend
 build/
 modules/**/.terraform.lock.hcl
 policy/**/.terraform.lock.hcl
