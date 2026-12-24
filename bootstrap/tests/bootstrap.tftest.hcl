@@ -28,6 +28,11 @@ run "encrypts_the_state_with_a_rotating_key" {
     condition     = aws_kms_key.state.enable_key_rotation
     error_message = "The key must rotate."
   }
+
+  assert {
+    condition     = output.state_kms_key_arn == aws_kms_key.state.arn
+    error_message = "The backend needs the key. Without it, Terraform encrypts the state with a key of S3."
+  }
 }
 
 run "gives_the_plan_role_no_way_to_change_anything" {
