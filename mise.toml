@@ -15,7 +15,7 @@ NO_COLOR = "1"
 
 [tasks.check]
 description = "Run every check that needs no AWS account"
-depends = ["format", "guardrails", "test"]
+depends = ["format", "guardrails", "test", "policy"]
 
 [tasks.format]
 description = "Check the layout of all Terraform files"
@@ -28,3 +28,8 @@ run = "python3 -B -m unittest discover -s guardrails/tests -t ."
 [tasks.test]
 description = "Validate and test every module and environment with mock providers"
 run = "scripts/test-terraform.sh"
+
+[tasks.policy]
+description = "Check mock plans against the policies"
+wait_for = "test"
+run = "scripts/check-policies.sh"

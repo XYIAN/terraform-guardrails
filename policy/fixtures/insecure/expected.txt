@@ -1,0 +1,3 @@
+aws_iam_role.any_branch: GitHub must be trusted for one environment only, with StringEquals.
+aws_iam_role_policy.admin: a policy must not allow every action.
+aws_s3_bucket.open: the bucket needs a public access block with all four settings on.
