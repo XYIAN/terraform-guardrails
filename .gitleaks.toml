@@ -1,0 +1,9 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Public ids of roles that Azure has in every tenant"
+regexes = [
+  '^18d7d88d-d35e-4fb5-a5c3-7773c20a72d9$',
+  '^e147488a-f6f5-4113-8e2d-b22465e65bf6$',
+]

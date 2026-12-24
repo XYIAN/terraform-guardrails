@@ -1,5 +1,7 @@
 # Terraform on AWS and Azure, with guardrails for AI agents
 
+![CI](https://github.com/XYIAN/terraform-guardrails/actions/workflows/ci.yml/badge.svg)
+
 Two small, complete Terraform projects, one per cloud, set up so that people and AI agents can both
 work on them. An agent can write a module, test it and open a pull request. Only a person can change
 the cloud.
@@ -65,9 +67,9 @@ You need an internet connection, but no cloud account. One check at a time:
 - **Both clouds:** mock providers accept anything that fits the provider's schema. They cannot show
   that a cloud accepts a setting, or that the identities have every permission they need. Expect to
   correct the two `permissions.tf` files during the first real change.
-- **The apply workflow:** a policy checks its structure, but it has never run. GitHub offers required
-  reviewers for private repositories only on its Enterprise plan, so it needs a public repository or
-  that plan.
+- **The apply workflow:** a policy checks its structure, but it has never run. It stops until a
+  person has set up the [environments and reviewers](docs/runbook.md#3-github-environments), and this
+  repository does not have them.
 - **The hook inside Claude Code:** tests start the hook as a separate process, with the input that the
   Claude Code documentation describes.
 - **The checks on a Mac:** they run on Linux in CI. Only the Python tests have also run on macOS.

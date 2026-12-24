@@ -8,6 +8,8 @@ from __future__ import annotations
 import json
 import sys
 
+MISSING = ["It does not exist, or cannot be read."]
+
 
 def find_gaps(environment: dict) -> list[str]:
     """Reads the answer of GET /repos/{owner}/{repo}/environments/{name}."""
@@ -32,11 +34,16 @@ def find_branch_gaps(answer: dict) -> list[str]:
 
 
 def main() -> int:
-    """Reads three answers: the apply environment, its branches, the branches of the plan one."""
+    """Reads three answers: the apply environment, its branches, the branches of the plan one.
+
+    An answer is null when GitHub refused the request.
+    """
     environment, apply_branches, plan_branches = map(json.loads, sys.stdin)
     gaps = {
-        "apply": find_gaps(environment) + find_branch_gaps(apply_branches),
-        "plan": find_branch_gaps(plan_branches),
+        "apply": MISSING
+        if environment is None or apply_branches is None
+        else find_gaps(environment) + find_branch_gaps(apply_branches),
+        "plan": MISSING if plan_branches is None else find_branch_gaps(plan_branches),
     }
     for name, found in gaps.items():
         for gap in found:

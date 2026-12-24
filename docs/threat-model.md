@@ -88,7 +88,8 @@ do not read the policy or the lifecycle rules of a bucket. A person must.
   need the same branch rule, in that repository.
 - **People approve plans they did not read.** The workflow puts the plan on the page where they approve,
   with the names of the values that no policy could check because nobody knows them yet.
-- **The plan file can contain secrets.** It is stored for one day, and anybody who can read this
-  repository can download it. On Azure, the provider also writes the keys of a storage account
+- **In a public repository, plans are public.** Anybody can read the plan on the page of a run, with
+  account ids and names, and anybody with a GitHub account can download the plan file for a day. Use a
+  private copy for a real system. On Azure, the provider also writes the keys of a storage account
   to the state when an Owner runs it. Those keys do not work, because the accounts refuse them. Nothing
   else here is a secret. Encrypt the file before that changes.
