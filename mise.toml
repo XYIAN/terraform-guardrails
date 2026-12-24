@@ -11,6 +11,7 @@ trivy = "0.77.0"
 TF_PLUGIN_CACHE_DIR = "{{config_root}}/build/plugin-cache"
 TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE = "true"
 TF_IN_AUTOMATION = "true"
+NO_COLOR = "1"
 
 [tasks.check]
 description = "Run every check that needs no AWS account"
