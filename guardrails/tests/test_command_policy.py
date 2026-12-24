@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import re
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,6 +10,7 @@ from pathlib import Path
 from guardrails.command_policy import find_violation
 
 PROJECT = Path(__file__).resolve().parents[2]
+TEST_SCRIPT = (PROJECT / "scripts/test-terraform.sh").read_text()
 
 
 def commands_under(heading: str) -> list[str]:
@@ -195,14 +198,15 @@ class OrdinaryCommandTest(unittest.TestCase):
             "gh workflow run --help",
             "terraform \\\n  validate",
             "terraform 2>log validate",
-            "git commit -m \"$(cat <<'EOF'\nfix: don't break terraform\n\nNever run `terraform apply`.\nEOF\n)\"",
-            "gh pr create --body \"$(cat <<'EOF'\n1) It's `aws s3 ls`\nEOF\n)\"",
+            "git commit -m \"$(cat <<'EOF'\nfix: don't break terraform\nNever run `terraform apply`\nEOF\n)\"",
+            "gh pr edit --body \"$(cat <<'EOF'\n1) It's `aws s3 ls`\nEOF\n)\"",
             "tree aws azure",
             "du -sh aws azure",
             "[ -d aws ] && echo yes",
             "for cloud in aws azure; do ls $cloud; done",
             "tar czf copy.tgz aws azure",
             "which terraform tflint",
+            "command -v aws az terraform",
             "brew install terraform tflint",
             "git push origin feature/main",
             "grep -rn AWS_REGION= .github",
@@ -373,6 +377,15 @@ class UnmockedTestFileTest(unittest.TestCase):
                 self.assertIsNotNone(self.violation(test_file))
         self.write("stack/main.tf", 'resource "terraform_data" "x" {}\n')
         self.assertIsNone(self.violation('variables {\n  a = "https://x # {"\n}\n'))
+
+    def test_script_checks_the_mocks_before_it_runs_the_tests(self):
+        check = [sys.executable, "-B", "-m", "guardrails.terraform_tests"]
+        self.assertIn(" ".join(["python3", *check[1:]]) + "\n", TEST_SCRIPT.split("terraform ")[0])
+        self.write("stack/tests/example.tftest.hcl", 'run "plan" {}\n')
+        (self.project / "guardrails").symlink_to(PROJECT / "guardrails")
+        refused = subprocess.run(check, cwd=self.project, capture_output=True, text=True)
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn("example.tftest.hcl", refused.stderr)
 
     def test_ignores_what_terraform_downloaded(self):
         self.violation('mock_provider "aws" {}\n')

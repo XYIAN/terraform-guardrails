@@ -19,17 +19,28 @@ class Script:
 
 def parse(code: str) -> Script:
     """Raises ValueError when a quote or bracket is not closed."""
-    return _Parser(code).parse()
+    return _Parser(code.replace("\\\n", "")).parse()
+
+
+def find_substitutions(text: str) -> list[str]:
+    parser = _Parser(text)
+    while parser.position < len(text):
+        if parser.at("$(", "`", "\\"):
+            parser.step()
+        else:
+            parser.position += 1
+    return parser.script.substitutions
 
 
 class _Parser:
-    def __init__(self, code: str):
-        self.code = code.replace("\\\n", "")
-        self.position = 0
+    def __init__(self, code: str, position: int = 0):
+        self.code = code
+        self.position = position
         self.script = Script()
         self.word: str | None = None
         self.redirect: str | None = None
-        self.heredocs: list[str] = []
+        self.word_is_quoted = False
+        self.heredocs: list[tuple[str, bool]] = []
 
     def parse(self) -> Script:
         while self.position < len(self.code):
@@ -44,16 +55,23 @@ class _Parser:
             self.substitute(self.read_until_bracket_closes())
         elif character == "`":
             self.position += 1
-            self.substitute(self.read_until("`"))
-        elif self.at("$'", '$"'):
+            self.substitute(self.read_until("`", escapes=True))
+        elif self.at("$'"):
+            self.position += 2
+            escaped = self.read_until("'", escapes=True)
+            self.add(escaped.encode("latin-1", "backslashreplace").decode("unicode_escape"))
+        elif self.at('$"'):
             self.position += 1
         elif character == "'":
             self.position += 1
+            self.word_is_quoted = True
             self.add(self.read_until("'"))
         elif character == '"':
             self.position += 1
+            self.word_is_quoted = True
             self.read_double_quotes()
         elif character == "\\":
+            self.word_is_quoted = True
             self.add(self.code[self.position + 1 : self.position + 2])
             self.position += 2
         elif character == "#" and self.word is None:
@@ -91,8 +109,9 @@ class _Parser:
         elif self.redirect == "<<<":
             self.script.inputs.append(self.word)
         elif self.redirect.startswith("<<"):
-            self.heredocs.append(self.word)
+            self.heredocs.append((self.word, self.word_is_quoted))
         self.word = self.redirect = None
+        self.word_is_quoted = False
 
     def end_command(self) -> None:
         self.end_word()
@@ -109,26 +128,25 @@ class _Parser:
         if self.redirect == "<<" and self.at("-"):
             self.position += 1
 
-    def read_until(self, end: str) -> str:
+    def read_until(self, end: str, escapes: bool = False) -> str:
         start = self.position
         while self.code[self.position : self.position + 1] != end:
             if self.position >= len(self.code):
                 raise ValueError(f"{end} is not closed")
-            self.position += 2 if end == "`" and self.at("\\") else 1
+            self.position += 2 if escapes and self.at("\\") else 1
         self.position += 1
         return self.code[start : self.position - 1]
 
     def read_until_bracket_closes(self) -> str:
         start = self.position
+        inner = _Parser(self.code, start)
         depth = 1
         while depth:
-            if self.position >= len(self.code):
+            if inner.position >= len(self.code):
                 raise ValueError("( is not closed")
-            character = self.code[self.position]
-            self.position += 1
-            if character in "'\"":
-                self.read_until(character)
-            depth += {"(": 1, ")": -1}.get(character, 0)
+            depth += {"(": 1, ")": -1}.get(self.code[inner.position], 0)
+            inner.step()
+        self.position = inner.position
         return self.code[start : self.position - 1]
 
     def read_double_quotes(self) -> None:
@@ -144,7 +162,7 @@ class _Parser:
         self.position += 1
 
     def read_heredocs(self) -> None:
-        for end in self.heredocs:
+        for end, is_quoted in self.heredocs:
             lines = []
             while self.position < len(self.code):
                 line, _, _ = self.code[self.position :].partition("\n")
@@ -154,6 +172,6 @@ class _Parser:
                 lines.append(line)
             text = "\n".join(lines)
             self.script.inputs.append(text)
-            if "$(" in text or "`" in text:
-                self.script.substitutions.extend(parse(f'"{text}"').substitutions)
+            if not is_quoted:
+                self.script.substitutions.extend(find_substitutions(text))
         self.heredocs = []

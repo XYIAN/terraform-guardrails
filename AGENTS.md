@@ -10,11 +10,11 @@ that, through the [runbook](docs/runbook.md).
 | `terraform fmt -recursive` | Changes only the layout of files |
 | `terraform init -backend=false` | Downloads providers and never opens the state |
 | `terraform validate` | Reads files only |
-| `terraform test` | Uses mock providers. Refused if a test file does not mock every cloud it reaches |
+| `terraform test` | Uses mock providers. Refused if a test does not mock every cloud it reaches, or if another command could change it first |
 | `terraform version` | Prints a version |
 | `terraform providers lock -platform=linux_amd64` | Writes checksums to the lock file |
 | `mise run check` | Runs every check that needs no cloud account |
-| `gh pr create --fill` | Opens a pull request. Reading with `gh` is fine too |
+| `gh pr create --fill` | Opens a pull request. Reading issues, pull requests, runs and releases is fine too |
 
 ## You must never run
 
@@ -48,4 +48,5 @@ that, through the [runbook](docs/runbook.md).
 | `gh repo edit --visibility public` | Changes the settings of the repository |
 | `git push origin main` | A person decides what reaches `main` |
 
-Anything else that `terraform` or `gh` can do to the cloud or to GitHub's settings is refused too.
+Every other `terraform` and `gh` command is refused too, unless
+[command_policy.py](guardrails/command_policy.py) lists it.

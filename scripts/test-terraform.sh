@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Validates every Terraform directory and runs its tests. Needs no cloud account.
+# Refuses to start if a test could reach a real cloud, because it does not mock every provider.
 # Environments have a lock file, and fail here if it does not match their providers.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+python3 -B -m guardrails.terraform_tests
 mkdir -p "${TF_PLUGIN_CACHE_DIR:-build/plugin-cache}"
 
 failed=0

@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 import re
+import sys
 from pathlib import Path
+
+
+PROVIDER = r'provider\s+"?[\w-]+"?'
+TEXT_OR_COMMENT = re.compile(r"\"|/\*|(?:#|//)[^\n]*|<<-?\s*([\w-]+)")
 
 
 class UnreadableCodeError(Exception):
@@ -27,7 +32,8 @@ def find_unsafe_test(project: Path) -> str | None:
 def find_problem(test_file: Path) -> str | None:
     if test_file.suffix != ".hcl":
         raise UnreadableCodeError(test_file.name)
-    code = remove_comments(test_file.read_text())
+    code = read_code(test_file)
+    refuse_unusual_code(code, test_file.name)
     if re.search(r'^\s*provider\s+"?\w', code, re.MULTILINE):
         return "it uses a real provider"
     directory = test_file.parent.parent if test_file.parent.name == "tests" else test_file.parent
@@ -58,14 +64,27 @@ def find_providers(directory: Path, seen: set[Path]) -> set[str]:
     seen.add(directory)
     if any(directory.glob("*.tf.json")):
         raise UnreadableCodeError(f"the JSON in {directory.name}")
-    code = remove_comments("\n".join(path.read_text() for path in sorted(directory.glob("*.tf"))))
+    code = "\n".join(map(read_code, sorted(directory.glob("*.tf"))))
+    refuse_unusual_code(code, directory.name)
+    if any(re.search(r"^\s*alias\s*=", body, re.MULTILINE) for body in blocks(PROVIDER, code)):
+        raise UnreadableCodeError(f"the provider with an alias in {directory.name}")
     providers = set(
-        re.findall(r'^\s*(?:resource|data|ephemeral)\s+"?([a-z0-9]+)_', code, re.MULTILINE)
+        re.findall(r'^\s*(?:resource|data|ephemeral|action)\s+"?([a-z0-9]+)_', code, re.MULTILINE)
     )
     providers |= set(re.findall(r'^\s*provider\s+"?([\w-]+)', code, re.MULTILINE))
     for body in blocks(r'module\s+"?[\w-]+"?', code):
         providers |= find_providers(directory / local_source(body), seen)
-    return providers
+    return providers - {"terraform"}
+
+
+def refuse_unusual_code(code: str, name: str) -> None:
+    """These could reach a real provider or start a program, so a person must run such tests."""
+    for pattern, what in {
+        r"^\s*providers?\s*=": "the choice of a provider",
+        r'^\s*provisioner\s+"?\w': "the provisioner",
+    }.items():
+        if re.search(pattern, code, re.MULTILINE):
+            raise UnreadableCodeError(f"{what} in {name}")
 
 
 def local_source(module_body: str) -> str:
@@ -87,6 +106,49 @@ def blocks(header: str, code: str) -> list[str]:
     return bodies
 
 
-def remove_comments(code: str) -> str:
-    code = re.sub(r"/\*.*?\*/", "", code, flags=re.DOTALL)
-    return re.sub(r"(^|\s)(#|//).*", r"\1", code)
+def read_code(path: Path) -> str:
+    """Returns the code without comments, and without the parts of a text that look like code."""
+    code, kept, position = path.read_text(), [], 0
+    while token := TEXT_OR_COMMENT.search(code, position):
+        kept.append(code[position : token.start()])
+        position = token.end()
+        if token[0] == '"':
+            position = end_of_text(code, position)
+            kept.append(re.sub(r"[{}\n]", "", code[token.start() : position]))
+        elif token[0].startswith("<<"):
+            end = re.compile(rf"^[ \t]*{re.escape(token[1])}[ \t]*$", re.MULTILINE)
+            last_line = end.search(code, position)
+            if last_line is None:
+                raise UnreadableCodeError(path.name)
+            position = last_line.end()
+            kept.append('""')
+        elif token[0] == "/*":
+            position = code.find("*/", position) + 2
+            if position == 1:
+                raise UnreadableCodeError(path.name)
+    return "".join(kept) + code[position:]
+
+
+def end_of_text(code: str, position: int) -> int:
+    """Finds the closing quote, past every ${...}, which can contain quotes of its own."""
+    depth = 0
+    while position < len(code):
+        if code[position] == "\\" and not depth:
+            position += 1
+        elif code.startswith(("${", "%{"), position) and not depth:
+            depth, position = 1, position + 1
+        elif code[position] == '"':
+            if not depth:
+                return position + 1
+            position = end_of_text(code, position + 1) - 1
+        elif code[position] == "\n" and not depth:
+            break
+        elif depth:
+            depth += {"{": 1, "}": -1}.get(code[position], 0)
+        position += 1
+    raise UnreadableCodeError("a text that is not closed")
+
+
+if __name__ == "__main__":
+    unsafe_test = find_unsafe_test(Path.cwd())
+    sys.exit(f"Refused: {unsafe_test}" if unsafe_test else 0)
