@@ -48,6 +48,11 @@ run "encrypts_with_the_given_key" {
     condition     = one(azurerm_storage_account.this.customer_managed_key).key_vault_key_id == var.encryption_key.id
     error_message = "The account must use the key."
   }
+
+  assert {
+    condition     = azurerm_storage_account.this.infrastructure_encryption_enabled
+    error_message = "Azure must encrypt the files a second time with a key of its own."
+  }
 }
 
 run "can_restore_what_was_deleted" {

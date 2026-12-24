@@ -41,7 +41,7 @@ run "gives_the_apply_identity_no_way_to_delete" {
 
   assert {
     condition = alltrue([
-      for action in concat(
+      for action in setunion(
         one(azurerm_role_definition.deployer.permissions).actions,
         one(azurerm_role_definition.deployer.permissions).data_actions,
       ) : !strcontains(lower(action), "delete") && !strcontains(lower(action), "purge") && !endswith(action, "/*")

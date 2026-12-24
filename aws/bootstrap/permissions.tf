@@ -120,10 +120,10 @@ resource "aws_iam_policy" "deploy_boundary" {
         Resource = [local.site_bucket_arns[each.key], "${local.site_bucket_arns[each.key]}/*"]
       },
       {
-        Sid      = "ClearCache"
-        Effect   = "Allow"
-        Action   = ["cloudfront:CreateInvalidation"]
-        Resource = [local.distribution_arns]
+        Sid       = "ClearCache"
+        Effect    = "Allow"
+        Action    = ["cloudfront:CreateInvalidation"]
+        Resource  = [local.distribution_arns]
         Condition = { StringEquals = { "aws:ResourceTag/Environment" = each.key } }
       },
     ]

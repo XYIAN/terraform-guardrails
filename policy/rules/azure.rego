@@ -56,19 +56,11 @@ deny contains sprintf("%s: a role must name what it allows. Only */read may be w
 	not action == "*/read"
 }
 
-deny contains sprintf("%s: '%s' is not one of the roles that were read and accepted.", [assignment.address, role]) if {
+deny contains sprintf("%s: the role is not one that was read and accepted, and no condition limits it.", [assignment.address]) if {
 	some assignment in written
 	assignment.type == "azurerm_role_assignment"
-	role := assignment.change.after.role_definition_name
-	is_string(role)
-	not role in accepted_roles
-}
-
-deny contains sprintf("%s: a role of our own needs a condition that limits what it can give away.", [assignment.address]) if {
-	some assignment in written
-	assignment.type == "azurerm_role_assignment"
-	is_string(assignment.change.after.role_definition_id)
-	not assignment.change.after.condition
+	not object.get(assignment.change.after, "role_definition_name", "") in accepted_roles
+	not limits_roles(assignment.change.after)
 }
 
 deny contains sprintf("%s: GitHub must be trusted for one environment only.", [credential.address]) if {
@@ -91,4 +83,6 @@ unchecked contains sprintf("%s: %s is not known yet.", [change.address, attribut
 }
 
 # With a built-in role, Azure fills in the id after the change.
-known_role(change, "role_definition_id") if is_string(change.change.after.role_definition_name)
+known_role(change, "role_definition_id") if change.change.after.role_definition_name in accepted_roles
+
+limits_roles(assignment) if contains(assignment.condition, "roleAssignments:RoleDefinitionId]")

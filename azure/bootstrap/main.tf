@@ -54,6 +54,7 @@ module "state_storage" {
   location            = var.location
   containers          = setunion(local.environments, ["bootstrap"])
   encryption_key      = module.state_key.encryption_key
+  replication_type    = "GZRS"
   retention_days      = 365
   tags                = local.tags
 

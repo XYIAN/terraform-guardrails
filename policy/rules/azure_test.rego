@@ -63,7 +63,8 @@ test_allows_only_the_built_in_roles_that_were_read if {
 test_refuses_a_custom_role_without_a_condition if {
 	id := "/subscriptions/s/providers/Microsoft.Authorization/roleDefinitions/r"
 	count(terraform.deny) == 1 with input as plan([assignment({"role_definition_id": id, "role_definition_name": null})])
-	count(terraform.deny) == 0 with input as plan([assignment({"role_definition_id": id, "condition": "x"})])
+	count(terraform.deny) == 1 with input as plan([assignment({"role_definition_id": id, "condition": null})])
+	count(terraform.deny) == 0 with input as plan([assignment({"role_definition_id": id, "condition": "x roleAssignments:RoleDefinitionId] x"})])
 }
 
 test_refuses_wider_trust_from_azure_in_github if {
@@ -84,7 +85,7 @@ test_refuses_wider_trust_from_azure_in_github if {
 }
 
 test_reports_a_role_that_is_not_known_yet if {
-	unknown := resource("azurerm_role_assignment", {"after": {"condition": "x"}, "after_unknown": {"role_definition_id": true}})
+	unknown := resource("azurerm_role_assignment", {"after": {"condition": "roleAssignments:RoleDefinitionId]"}, "after_unknown": {"role_definition_id": true}})
 	count(terraform.unchecked) == 1 with input as plan([unknown])
 	count(terraform.deny) == 0 with input as plan([unknown])
 }
