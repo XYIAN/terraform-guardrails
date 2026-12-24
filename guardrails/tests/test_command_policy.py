@@ -90,6 +90,7 @@ class OrdinaryCommandTest(unittest.TestCase):
             "grep -rn 'terraform apply' docs",
             "ls modules && cat README.md",
             "cd terraform-aws-guardrails",
+            "ls tests/mocks/aws",
             "gh pr create --title 'feat: add a module' --body 'No aws call was made'",
             "gh run view 1234 --log-failed",
             "gh pr checks",
