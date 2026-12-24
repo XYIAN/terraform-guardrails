@@ -35,3 +35,18 @@ jobs:
           name: mock-plans
           path: build/plans
           retention-days: 14
+      - name: Generate the provider lock files
+        if: ${{ !cancelled() }}
+        run: |
+          for directory in azure/bootstrap azure/environments/dev azure/environments/prod; do
+            terraform -chdir="$directory" providers lock \
+              -platform=darwin_arm64 -platform=linux_amd64 -platform=linux_arm64
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: lock-files
+          include-hidden-files: true
+          path: |
+            azure/bootstrap/.terraform.lock.hcl
+            azure/environments/*/.terraform.lock.hcl
