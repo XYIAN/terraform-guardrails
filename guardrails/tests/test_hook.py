@@ -54,7 +54,7 @@ class HookTest(unittest.TestCase):
 class SettingsTest(unittest.TestCase):
     def test_runs_the_hook_for_every_shell_command_and_blocks_if_it_breaks(self):
         hook = configured_hook()
-        self.assertEqual(hook["matcher"], "Bash")
+        self.assertEqual(hook["matcher"], "Bash|Monitor|PowerShell")
         self.assertEqual(hook["type"], "command")
         self.assertEqual(hook["onFailure"], "block")
 
