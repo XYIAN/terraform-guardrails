@@ -67,7 +67,7 @@ breaks, for example because Python is missing.
 No role names a right to delete, but some rights to change things can still destroy data:
 
 - **AWS:** an apply role can change the policy and the lifecycle rules of its own bucket. Either can end
-  with deleted pages.
+  with deleted pages. It can also take over a CloudFront distribution that has no `Environment` tag.
 - **Azure:** an apply identity can give a service, or itself, the role that writes documents, and that
   role also deletes them. It can also turn off the settings that keep deleted files. After both,
   nothing can be restored.

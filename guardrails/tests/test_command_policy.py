@@ -152,6 +152,9 @@ class DisguisedCommandTest(unittest.TestCase):
             "gh auth token",
             "gh auth status --show-token",
             "sudo aws s3 ls",
+            "command aws s3 ls",
+            "REGION=x aws s3 ls",
+            "if true; then aws s3 ls; fi",
             "xargs -n1 az group delete",
         ]:
             with self.subTest(command):
@@ -209,6 +212,7 @@ class OrdinaryCommandTest(unittest.TestCase):
             "command -v aws az terraform",
             "brew install terraform tflint",
             "git push origin feature/main",
+            "git log --grep push main",
             "grep -rn AWS_REGION= .github",
             "grep -rn TF_CLI_ARGS guardrails",
             "gh auth status",
@@ -333,6 +337,7 @@ class UnmockedTestFileTest(unittest.TestCase):
             "cd -P /tmp; terraform test",
             "cd -- /tmp; terraform test",
             "cd -; terraform test",
+            "cd; terraform test",
             "command cd /tmp; terraform test",
             "CDPATH=/tmp cd stack; terraform test",
             "env -C /tmp terraform test",
@@ -372,6 +377,7 @@ class UnmockedTestFileTest(unittest.TestCase):
             f'{mock}locals {{\n  a = "${{f("}}")}} /*"\n}}\n{real}# */\n',
             'mock_provider "aws" {\n  x = "}"\n  alias = "other"\n}\n',
             f'{mock}locals {{\n  a = "not closed\n',
+            f"{mock}locals {{\n  a = <<EOF\n",
         ]:
             with self.subTest(test_file):
                 self.assertIsNotNone(self.violation(test_file))
