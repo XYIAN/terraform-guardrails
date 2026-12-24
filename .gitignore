@@ -1,0 +1,13 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfbackend
+build/
+__pycache__/
+.env
+.DS_Store
+
+.claude/settings.local.json
+CLAUDE.local.md
