@@ -6,30 +6,56 @@ pinned := "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
 
 workflow(job) := {"permissions": {"contents": "read"}, "jobs": {"example": job}}
 
-safe_apply := {
+environment := "${{ inputs.cloud }}-${{ inputs.environment }}"
+
+plan_job := {
+	"environment": sprintf("%s-plan", [environment]),
+	"steps": [{"run": "scripts/check-approval.sh \"$CLOUD-$ENVIRONMENT\""}],
+}
+
+apply_job := {
 	"needs": "plan",
-	"environment": "prod",
+	"environment": environment,
 	"permissions": {"contents": "read", "id-token": "write"},
 	"steps": [{"uses": pinned}, {"run": "terraform apply -input=false change.tfplan"}],
 }
 
-test_allows_applying_a_reviewed_plan_in_an_environment if {
-	count(workflows.deny) == 0 with input as workflow(safe_apply)
+apply_workflow(plan, apply) := {"permissions": {}, "jobs": {"plan": plan, "apply": apply}}
+
+test_allows_applying_an_approved_plan if {
+	count(workflows.deny) == 0 with input as apply_workflow(plan_job, apply_job)
 }
 
-test_refuses_to_apply_without_an_environment if {
-	job := object.remove(safe_apply, ["environment", "permissions"])
-	count(workflows.deny) == 1 with input as workflow(job)
+test_refuses_to_apply_in_any_other_environment if {
+	every other in [sprintf("%s-plan", [environment]), "production", {"name": environment}] {
+		job := object.union(apply_job, {"environment": other})
+		count(workflows.deny) == 1 with input as apply_workflow(plan_job, job)
+	}
+	without := object.remove(apply_job, ["environment", "permissions"])
+	count(workflows.deny) == 1 with input as apply_workflow(plan_job, without)
 }
 
-test_refuses_to_apply_without_a_plan_job if {
-	count(workflows.deny) == 1 with input as workflow(object.remove(safe_apply, ["needs"]))
+test_refuses_to_apply_without_the_approval_check if {
+	count(workflows.deny) == 1 with input as apply_workflow(plan_job, object.remove(apply_job, ["needs"]))
+	unchecked := object.union(plan_job, {"steps": [{"run": "terraform plan"}]})
+	count(workflows.deny) == 1 with input as apply_workflow(unchecked, apply_job)
 }
 
-test_refuses_to_apply_anything_but_the_saved_plan if {
-	every command in ["terraform apply -auto-approve", "terraform apply", "terraform destroy change.tfplan"] {
-		job := object.union(safe_apply, {"steps": [{"run": command}]})
-		count(workflows.deny) == 1 with input as workflow(job)
+test_refuses_to_change_infrastructure_in_any_other_way if {
+	every command in [
+		"terraform apply -auto-approve",
+		"terraform apply",
+		"terraform destroy change.tfplan",
+		"terraform import aws_s3_bucket.this name",
+		"terraform state rm module.site",
+		"terraform force-unlock 1",
+		"terraform \\\n  apply",
+		"terraform \"apply\"",
+		"tofu apply change.tfplan",
+		"terraform apply change.tfplan && terraform apply",
+	] {
+		job := object.union(apply_job, {"steps": [{"run": command}]})
+		count(workflows.deny) == 1 with input as apply_workflow(plan_job, job)
 	}
 }
 

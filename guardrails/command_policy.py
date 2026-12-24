@@ -43,7 +43,7 @@ MAIN_BRANCH = re.compile(r"(^|[:+/])main$")
 class Place:
     project: Path
     directories: frozenset[Path]
-    """Every directory that the command may be in, because a `cd` can fail or end with a subshell."""
+    """Where the command may be. A `cd` can fail or end with a subshell, so none is dropped."""
 
     def after_cd(self, target: str) -> Place:
         moved = {directory / target for directory in self.directories}

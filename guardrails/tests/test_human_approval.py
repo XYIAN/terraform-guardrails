@@ -4,7 +4,7 @@ import subprocess
 import sys
 import unittest
 
-from guardrails.human_approval import find_gaps
+from guardrails.human_approval import find_branch_gaps, find_gaps
 
 PROTECTED = {
     "name": "prod",
@@ -19,6 +19,8 @@ PROTECTED = {
         },
     ],
 }
+
+ONLY_MAIN = {"total_count": 1, "branch_policies": [{"name": "main", "type": "branch"}]}
 
 
 class FindGapsTest(unittest.TestCase):
@@ -45,24 +47,41 @@ class FindGapsTest(unittest.TestCase):
         self.environment["can_admins_bypass"] = True
         self.assertEqual(find_gaps(self.environment), ["Administrators can skip the approval."])
 
-    def test_refuses_runs_from_any_branch(self):
-        self.environment["deployment_branch_policy"] = None
-        self.assertEqual(find_gaps(self.environment), ["It accepts runs from any branch."])
+    def test_treats_missing_information_as_a_gap(self):
+        self.assertEqual(len(find_gaps({"name": "prod"})), 2)
+
+
+class FindBranchGapsTest(unittest.TestCase):
+    def test_accepts_only_the_main_branch(self):
+        self.assertEqual(find_branch_gaps(ONLY_MAIN), [])
+        for policies in [
+            [],
+            [{"name": "*", "type": "branch"}],
+            [{"name": "main", "type": "tag"}],
+            [{"name": "main", "type": "branch"}, {"name": "release/*", "type": "branch"}],
+        ]:
+            with self.subTest(policies):
+                gaps = find_branch_gaps({"branch_policies": policies})
+                self.assertEqual(gaps, ["It accepts runs from other branches than main."])
 
     def test_treats_missing_information_as_a_gap(self):
-        self.assertEqual(len(find_gaps({"name": "prod"})), 3)
+        self.assertEqual(len(find_branch_gaps({"message": "Not Found"})), 1)
 
 
 class CommandLineTest(unittest.TestCase):
     """The apply workflow only sees the exit code."""
 
-    def exit_code(self, answer: str) -> int:
+    def exit_code(self, *answers: dict) -> int:
         command = [sys.executable, "-B", "-m", "guardrails.human_approval"]
-        return subprocess.run(command, input=answer, text=True, capture_output=True).returncode
+        stdin = "\n".join(map(json.dumps, answers))
+        return subprocess.run(command, input=stdin, text=True, capture_output=True).returncode
 
-    def test_succeeds_only_for_a_protected_environment(self):
-        self.assertEqual(self.exit_code(json.dumps(PROTECTED)), 0)
-        self.assertNotEqual(self.exit_code(json.dumps({"name": "prod"})), 0)
+    def test_succeeds_only_when_both_environments_are_protected(self):
+        self.assertEqual(self.exit_code(PROTECTED, ONLY_MAIN, ONLY_MAIN), 0)
+        self.assertNotEqual(self.exit_code({"name": "prod"}, ONLY_MAIN, ONLY_MAIN), 0)
+        self.assertNotEqual(self.exit_code(PROTECTED, {}, ONLY_MAIN), 0)
+        self.assertNotEqual(self.exit_code(PROTECTED, ONLY_MAIN, {}), 0)
 
     def test_fails_when_github_gave_no_answer(self):
-        self.assertNotEqual(self.exit_code(""), 0)
+        self.assertNotEqual(self.exit_code(), 0)
+        self.assertNotEqual(self.exit_code(PROTECTED, ONLY_MAIN), 0)

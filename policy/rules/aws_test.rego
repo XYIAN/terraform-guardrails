@@ -2,15 +2,6 @@ package terraform_test
 
 import data.terraform
 
-resource(type, change) := {
-	"address": sprintf("%s.this", [type]),
-	"module_address": "module.example",
-	"type": type,
-	"change": object.union({"actions": ["create"], "after": {}, "after_unknown": {}}, change),
-}
-
-plan(resources) := {"resource_changes": resources}
-
 policy(statement) := json.marshal({"Version": "2012-10-17", "Statement": [statement]})
 
 closed := {
@@ -28,18 +19,6 @@ trust(condition) := resource("aws_iam_role", {"after": {"assume_role_policy": po
 	"Action": "sts:AssumeRoleWithWebIdentity",
 	"Condition": condition,
 })}})
-
-test_refuses_to_delete_or_replace_what_cannot_be_restored if {
-	every type in ["aws_s3_bucket", "aws_kms_key", "aws_iam_openid_connect_provider"] {
-		every actions in [["delete"], ["delete", "create"], ["create", "delete"]] {
-			count(terraform.deny) == 1 with input as plan([resource(type, {"actions": actions})])
-		}
-	}
-}
-
-test_allows_deleting_other_resources if {
-	count(terraform.deny) == 0 with input as plan([resource("aws_iam_role", {"actions": ["delete"], "after": null})])
-}
 
 test_refuses_a_bucket_without_a_public_access_block if {
 	count(terraform.deny) == 1 with input as plan([bucket])
@@ -69,6 +48,11 @@ test_refuses_policies_that_allow_too_much if {
 	every statement in [
 		{"Effect": "Allow", "Action": "*", "Resource": "arn"},
 		{"Effect": "Allow", "Action": ["s3:GetObject", "iam:*"], "Resource": "arn"},
+		{"Effect": "Allow", "Action": "*:*", "Resource": "arn"},
+		{"Effect": "Allow", "Action": "IAM:*", "Resource": "arn"},
+		{"Effect": "Allow", "Action": "iam:?*", "Resource": "arn"},
+		{"Effect": "Allow", "Action": "i*:PassRole", "Resource": "arn"},
+		{"Effect": "Allow", "Action": "s3:GetObject", "Resource": "arn", "NotPrincipal": {"AWS": "arn"}},
 		{"Effect": "Allow", "Action": "s3:GetObject", "Resource": "arn", "Principal": "*"},
 		{"Effect": "Allow", "Action": "s3:GetObject", "Resource": "arn", "Principal": {"AWS": "*"}},
 		{"Effect": "Allow", "Action": "s3:GetObject", "Resource": "arn", "Principal": {"AWS": ["arn", "*"]}},
@@ -90,14 +74,36 @@ test_allows_policies_that_name_their_actions if {
 }
 
 test_allows_trust_in_one_github_environment if {
-	condition := {"StringEquals": {"token.actions.githubusercontent.com:sub": "repo:o@1/r@2:environment:prod"}}
-	count(terraform.deny) == 0 with input as plan([trust(condition)])
+	count(terraform.deny) == 0 with input as plan([trust(one_environment)])
+}
+
+one_environment := {"StringEquals": {
+	"token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+	"token.actions.githubusercontent.com:sub": "repo:o@1/r@2:environment:prod",
+}}
+
+test_refuses_trust_in_github_whatever_the_action_is_called if {
+	every action in ["sts:AssumeRole*", "STS:AssumeRoleWithWebIdentity"] {
+		statement := {"Effect": "Allow", "Principal": {"Federated": "arn"}, "Action": action}
+		role := resource("aws_iam_role", {"after": {"assume_role_policy": policy(statement)}})
+		count(terraform.deny) == 1 with input as plan([role])
+	}
+}
+
+test_refuses_rights_that_the_policies_cannot_read if {
+	every type in ["aws_iam_role_policy_attachment", "aws_iam_policy_attachment", "aws_iam_access_key", "aws_iam_user"] {
+		count(terraform.deny) == 1 with input as plan([resource(type, {})])
+	}
+	every attributes in [{"managed_policy_arns": ["arn"]}, {"inline_policy": [{"name": "x"}]}] {
+		count(terraform.deny) == 1 with input as plan([resource("aws_iam_role", {"after": attributes})])
+	}
 }
 
 test_refuses_wider_trust_in_github if {
 	every condition in [
 		{},
 		{"StringEquals": {"token.actions.githubusercontent.com:aud": "sts.amazonaws.com"}},
+		{"StringEquals": {"token.actions.githubusercontent.com:sub": "repo:o/r:environment:prod"}},
 		{"StringLike": {"token.actions.githubusercontent.com:sub": "repo:o/r:environment:prod"}},
 		{"StringEquals": {"token.actions.githubusercontent.com:sub": "repo:o/r:ref:refs/heads/main"}},
 		{"StringEquals": {"token.actions.githubusercontent.com:sub": "repo:o/r:*"}},

@@ -34,3 +34,17 @@ run "lets_the_site_repository_publish_pages_and_nothing_else" {
     error_message = "Every statement must name its resource."
   }
 }
+
+run "limits_who_and_what_the_deploy_role_is" {
+  command = plan
+
+  assert {
+    condition     = module.deploy_role.subject == "repo:XYIAN@1/example-site@2:environment:prod"
+    error_message = "Only the prod environment of the site repository may publish."
+  }
+
+  assert {
+    condition     = module.deploy_role.permissions_boundary_arn == "arn:aws:iam::111111111111:policy/guardrails-prod-deploy-boundary"
+    error_message = "The role must carry the boundary of its environment."
+  }
+}
